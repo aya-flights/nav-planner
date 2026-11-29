@@ -484,6 +484,13 @@
                       </div>
                     </div>
                   </div>
+                  <div class="config-row">
+                    <label for="cfg-leg-tick-interval">Tick marks</label>
+                    <div class="field-with-unit">
+                      <input id="cfg-leg-tick-interval" type="number" min="0" max="30" step="0.5" [value]="plannerSettings().legTickIntervalMin" (change)="updatePlannerSetting('legTickIntervalMin', +$any($event.target).value)" title="Minute tick interval on legs (0 to disable)" aria-label="Tick mark interval" />
+                      <span class="unit">min</span>
+                    </div>
+                  </div>
                 </div>
               </div>
 

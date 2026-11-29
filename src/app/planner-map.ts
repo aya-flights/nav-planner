@@ -284,6 +284,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
   private routeLine?: L.Polyline;
   private wpMarkers: L.Marker[] = [];
   private wpDataBoxLayerGroup = L.layerGroup();
+  private legTicksLayerGroup = L.layerGroup();
   private wpDataBoxPositions = new Map<string, L.LatLng>();
   private wpDataBoxRotations = new Map<string, number>();
   private wpDataBoxEntries: Array<{
@@ -415,6 +416,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
     if (this.showIsraelCvfrRoutes()) initialLayers.push(this.cvfrRoutesLayerGroup);
     if (this.showNavDoghouses()) initialLayers.push(this.doghouseLayerGroup);
     if (this.showWaypointDataBoxes()) initialLayers.push(this.wpDataBoxLayerGroup);
+    initialLayers.push(this.legTicksLayerGroup);
 
     this.map = L.map(el, {
       center: [initialLat, initialLon],
@@ -426,7 +428,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
     // Position controls nicely
     L.control.zoom({ position: 'topright' }).addTo(this.map);
 
-    // Keep undragged waypoint databoxes correctly positioned on zoom
+    // Keep undragged waypoint databoxes correctly positioned on zoom & redraw leg ticks
     this.map.on('zoomend', () => {
       const currentWps = this.waypoints();
       this.wpDataBoxEntries.forEach((entry, idx) => {
@@ -436,6 +438,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
           entry.leaderLine.setLatLngs([L.latLng(entry.wp.lat, entry.wp.lon), newPos]);
         }
       });
+      this.renderLegTicks();
     });
 
     // Build the CVFR points and routes layers
@@ -729,6 +732,9 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
       }).addTo(this.map);
     }
 
+    // Render 1-minute leg ticks along the route
+    this.renderLegTicks();
+
     // 2. Clear previous markers and databoxes
     this.wpMarkers.forEach(m => m.remove());
     this.wpMarkers = [];
@@ -758,12 +764,13 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
         iconAnchor: [radius, radius], // Center of circle
       });
 
-      const canEdit = !this.readOnly() && this.hasActivePlan();
+      const canEditWaypoint = !this.readOnly() && this.hasActivePlan();
+      const canInteractWithBox = this.hasActivePlan() || this.readOnly();
 
       const marker = L.marker([wp.lat, wp.lon], {
         icon,
-        draggable: canEdit,
-        autoPan: canEdit,
+        draggable: canEditWaypoint,
+        autoPan: canEditWaypoint,
         zIndexOffset: 500, // Route waypoints above CVFR icons
       }).addTo(this.map!);
 
@@ -800,7 +807,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
         this.wpDataBoxLayerGroup.addLayer(leaderLine);
 
         // DataBox container HTML with orange rotation handle on bottom-right corner
-        const handleHtml = canEdit
+        const handleHtml = canInteractWithBox
           ? `<span class="wp-databox-rotate-handle" title="Drag to rotate"></span>`
           : '';
 
@@ -841,8 +848,8 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
 
         dataBoxMarker = L.marker(dataBoxPos, {
           icon: dataBoxIcon,
-          draggable: canEdit,
-          autoPan: canEdit,
+          draggable: canInteractWithBox,
+          autoPan: canInteractWithBox,
           zIndexOffset: 600, // DataBox above markers
         });
 
@@ -855,13 +862,15 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
           const pos = (e.target as L.Marker).getLatLng();
           leaderLine?.setLatLngs([marker.getLatLng(), pos]);
           this.wpDataBoxPositions.set(wpKey, pos);
-          const rot = this.wpDataBoxRotations.get(wpKey) ?? wp.dataBoxRotation ?? 0;
-          this.wpDataBoxChanged.emit({
-            wpIndex: idx,
-            lat: Number(pos.lat.toFixed(6)),
-            lon: Number(pos.lng.toFixed(6)),
-            rotation: rot,
-          });
+          if (!this.readOnly() && this.hasActivePlan()) {
+            const rot = this.wpDataBoxRotations.get(wpKey) ?? wp.dataBoxRotation ?? 0;
+            this.wpDataBoxChanged.emit({
+              wpIndex: idx,
+              lat: Number(pos.lat.toFixed(6)),
+              lon: Number(pos.lng.toFixed(6)),
+              rotation: rot,
+            });
+          }
         });
 
         dataBoxMarker.bindTooltip(`
@@ -879,7 +888,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
         });
 
         this.wpDataBoxLayerGroup.addLayer(dataBoxMarker);
-        if (canEdit) {
+        if (canInteractWithBox) {
           this.attachWpDataBoxRotateHandle(dataBoxMarker, wpKey, idx);
         }
 
@@ -928,9 +937,10 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
         const leg = legSummaries[i];
         if (!leg) continue;
 
-        const midLat = (p1.lat + p2.lat) / 2;
-        const midLon = (p1.lon + p2.lon) / 2;
-        const midLatLng = L.latLng(midLat, midLon);
+        // Anchor on the leg line at 25% from start (closer to starting point)
+        const anchorLat = p1.lat + (p2.lat - p1.lat) * 0.25;
+        const anchorLon = p1.lon + (p2.lon - p1.lon) * 0.25;
+        const anchorLatLng = L.latLng(anchorLat, anchorLon);
         const legKey = `${i}_${p1.name}_${p2.name}`;
         const defaultPos = this.getDoghouseDefaultPos(p1, p2);
         const markerPos = this.doghousePositions.get(legKey) ?? (p1.doghousePos ? L.latLng(p1.doghousePos.lat, p1.doghousePos.lon) : defaultPos);
@@ -944,7 +954,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
         // Leader line style
         const dashArray = this.getDashArray(cfg.doghouseConnectorStyle);
 
-        const leaderLine = L.polyline([midLatLng, markerPos], {
+        const leaderLine = L.polyline([anchorLatLng, markerPos], {
           color: cfg.doghouseConnectorColor,
           weight: cfg.doghouseConnectorLineWidth,
           dashArray,
@@ -953,7 +963,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
         });
         this.doghouseLayerGroup.addLayer(leaderLine);
 
-        const canEdit = !this.readOnly() && this.hasActivePlan();
+        const canInteractWithDoghouse = this.hasActivePlan() || this.readOnly();
 
         // Doghouse font size and weight calculations
         const baseFs = cfg.doghouseTextSize; // default 11
@@ -996,7 +1006,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
                     font-family="system-ui, -apple-system, sans-serif">${eteFormatted}</text>
 
               <!-- Orange rotation handle in bottom-right corner -->
-              ${canEdit ? `<circle class="nav-doghouse-rotate-handle" cx="48.5" cy="68.5" r="4"
+              ${canInteractWithDoghouse ? `<circle class="nav-doghouse-rotate-handle" cx="48.5" cy="68.5" r="4"
                       fill="#f97316" stroke="#ffffff" stroke-width="1.5"
                       style="cursor: grab; pointer-events: all;">
                 <title>Drag to rotate</title>
@@ -1014,27 +1024,29 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
 
         const marker = L.marker(markerPos, {
           icon,
-          draggable: canEdit,
-          autoPan: canEdit,
+          draggable: canInteractWithDoghouse,
+          autoPan: canInteractWithDoghouse,
           zIndexOffset: 400,
         });
 
         marker.on('drag', (e: L.LeafletEvent) => {
           const pos = (e.target as L.Marker).getLatLng();
-          leaderLine.setLatLngs([midLatLng, pos]);
+          leaderLine.setLatLngs([anchorLatLng, pos]);
         });
 
         marker.on('dragend', (e: L.LeafletEvent) => {
           const pos = (e.target as L.Marker).getLatLng();
-          leaderLine.setLatLngs([midLatLng, pos]);
+          leaderLine.setLatLngs([anchorLatLng, pos]);
           this.doghousePositions.set(legKey, pos);
-          const rot = this.doghouseRotations.get(legKey) ?? p1.doghouseRotation ?? 0;
-          this.doghouseChanged.emit({
-            legIndex: i,
-            lat: Number(pos.lat.toFixed(6)),
-            lon: Number(pos.lng.toFixed(6)),
-            rotation: rot,
-          });
+          if (!this.readOnly() && this.hasActivePlan()) {
+            const rot = this.doghouseRotations.get(legKey) ?? p1.doghouseRotation ?? 0;
+            this.doghouseChanged.emit({
+              legIndex: i,
+              lat: Number(pos.lat.toFixed(6)),
+              lon: Number(pos.lng.toFixed(6)),
+              rotation: rot,
+            });
+          }
         });
 
         marker.bindTooltip(`
@@ -1054,7 +1066,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
         });
 
         this.doghouseLayerGroup.addLayer(marker);
-        if (canEdit) {
+        if (canInteractWithDoghouse) {
           this.attachDoghouseRotateHandle(marker, legKey, i);
         }
       }
@@ -1062,7 +1074,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
   }
 
   private attachDoghouseRotateHandle(marker: L.Marker, legKey: string, legIndex: number): void {
-    if (this.readOnly() || !this.hasActivePlan()) return;
+    if (!this.hasActivePlan() && !this.readOnly()) return;
     const bindHandle = () => {
       const el = marker.getElement();
       if (!el) return;
@@ -1108,13 +1120,15 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
           this.doghouseRotations.set(legKey, activeRotation);
           marker.dragging?.enable();
           this.map?.dragging?.enable();
-          const pos = marker.getLatLng();
-          this.doghouseChanged.emit({
-            legIndex,
-            lat: Number(pos.lat.toFixed(6)),
-            lon: Number(pos.lng.toFixed(6)),
-            rotation: activeRotation,
-          });
+          if (!this.readOnly() && this.hasActivePlan()) {
+            const pos = marker.getLatLng();
+            this.doghouseChanged.emit({
+              legIndex,
+              lat: Number(pos.lat.toFixed(6)),
+              lon: Number(pos.lng.toFixed(6)),
+              rotation: activeRotation,
+            });
+          }
         };
 
         window.addEventListener('mousemove', onMove, { passive: false });
@@ -1152,7 +1166,8 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
     if (this.map) {
       const pt1 = this.map.latLngToLayerPoint([p1.lat, p1.lon]);
       const pt2 = this.map.latLngToLayerPoint([p2.lat, p2.lon]);
-      const midPoint = pt1.add(pt2).divideBy(2);
+      // Position closer to the leg starting point (at 25% along the leg):
+      const anchorPoint = pt1.add(pt2.subtract(pt1).multiplyBy(0.25));
       const dx = pt2.x - pt1.x;
       const dy = pt2.y - pt1.y;
       const len = Math.hypot(dx, dy);
@@ -1160,17 +1175,17 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
         // Unit normal 90 deg clockwise (right side of flight path): (nx, ny) = (-dy/len, dx/len)
         const nx = -dy / len;
         const ny = dx / len;
-        return this.map.layerPointToLatLng(midPoint.add([nx * 50, ny * 50]));
+        return this.map.layerPointToLatLng(anchorPoint.add([nx * 50, ny * 50]));
       }
-      return this.map.layerPointToLatLng(midPoint);
+      return this.map.layerPointToLatLng(anchorPoint);
     }
     // Fallback if map not initialized yet
-    const midLat = (p1.lat + p2.lat) / 2;
-    const midLon = (p1.lon + p2.lon) / 2;
+    const anchorLat = p1.lat + (p2.lat - p1.lat) * 0.25;
+    const anchorLon = p1.lon + (p2.lon - p1.lon) * 0.25;
     const brg = bearing(p1.lat, p1.lon, p2.lat, p2.lon);
     const rightRad = ((brg + 90) % 360) * (Math.PI / 180);
     const distDeg = 0.005; // approx 500m
-    return L.latLng(midLat + Math.cos(rightRad) * distDeg, midLon + Math.sin(rightRad) * distDeg);
+    return L.latLng(anchorLat + Math.cos(rightRad) * distDeg, anchorLon + Math.sin(rightRad) * distDeg);
   }
 
   private getWpDataBoxDefaultRotation(idx: number, wps: Waypoint[]): number {
@@ -1188,7 +1203,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
     const wp = wps[idx];
     const wpLatLng = customPos ?? (wp ? L.latLng(wp.lat, wp.lon) : L.latLng(0, 0));
     const radius = this.settings()?.waypointCircleRadius || 30;
-    const offsetPx = radius + 24;
+    const offsetPx = radius + 8; // Close to the waypoint circle border
 
     // Determine relevant leg reference for normal vector:
     // If outgoing leg exists (idx < wps.length - 1), use leg (wp -> wp+1).
@@ -1207,33 +1222,33 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
       const dy = pt2.y - pt1.y;
       const len = Math.hypot(dx, dy);
       if (len > 0.001) {
-        // Normal to the right of the leg direction (90 deg clockwise in screen coords):
-        // nx = -dy / len, ny = dx / len
-        const nx = -dy / len;
-        const ny = dx / len;
+        // Normal to the LEFT of the leg direction (90 deg counter-clockwise in screen coords):
+        // nx = dy / len, ny = -dx / len
+        const nx = dy / len;
+        const ny = -dx / len;
         const currentPt = this.map.latLngToLayerPoint(wpLatLng);
         return this.map.layerPointToLatLng(currentPt.add([nx * offsetPx, ny * offsetPx]));
       }
     }
 
     if (this.map) {
-      // Default fallback if no leg: place to the right side of the circle (+x)
+      // Default fallback if no leg: place to the left side of the circle (-x)
       const currentPt = this.map.latLngToLayerPoint(wpLatLng);
-      return this.map.layerPointToLatLng(currentPt.add([offsetPx, 0]));
+      return this.map.layerPointToLatLng(currentPt.add([-offsetPx, 0]));
     }
 
     // Fallback if map not initialized yet
     if (p1 && p2) {
       const brg = bearing(p1.lat, p1.lon, p2.lat, p2.lon);
-      const rightRad = ((brg + 90) % 360) * (Math.PI / 180);
-      const distDeg = 0.004;
-      return L.latLng(wpLatLng.lat + Math.cos(rightRad) * distDeg, wpLatLng.lng + Math.sin(rightRad) * distDeg);
+      const leftRad = ((brg - 90 + 360) % 360) * (Math.PI / 180);
+      const distDeg = 0.002;
+      return L.latLng(wpLatLng.lat + Math.cos(leftRad) * distDeg, wpLatLng.lng + Math.sin(leftRad) * distDeg);
     }
-    return L.latLng(wpLatLng.lat, wpLatLng.lng + 0.004);
+    return L.latLng(wpLatLng.lat, wpLatLng.lng - 0.002);
   }
 
   private attachWpDataBoxRotateHandle(marker: L.Marker, wpKey: string, wpIndex: number): void {
-    if (this.readOnly() || !this.hasActivePlan()) return;
+    if (!this.hasActivePlan() && !this.readOnly()) return;
     const bindHandle = () => {
       const el = marker.getElement();
       if (!el) return;
@@ -1281,17 +1296,17 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
           window.removeEventListener('touchmove', onMove);
           window.removeEventListener('touchend', onEnd);
           this.wpDataBoxRotations.set(wpKey, activeRotation);
-          if (!this.readOnly()) {
-            marker.dragging?.enable();
-          }
+          marker.dragging?.enable();
           this.map?.dragging?.enable();
-          const pos = marker.getLatLng();
-          this.wpDataBoxChanged.emit({
-            wpIndex,
-            lat: Number(pos.lat.toFixed(6)),
-            lon: Number(pos.lng.toFixed(6)),
-            rotation: activeRotation,
-          });
+          if (!this.readOnly() && this.hasActivePlan()) {
+            const pos = marker.getLatLng();
+            this.wpDataBoxChanged.emit({
+              wpIndex,
+              lat: Number(pos.lat.toFixed(6)),
+              lon: Number(pos.lng.toFixed(6)),
+              rotation: activeRotation,
+            });
+          }
         };
 
         window.addEventListener('mousemove', onMove, { passive: false });
@@ -1306,6 +1321,80 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
 
     marker.on('add', bindHandle);
     setTimeout(bindHandle, 0);
+  }
+
+  private renderLegTicks(): void {
+    if (!this.map) return;
+    this.legTicksLayerGroup.clearLayers();
+
+    const wps = this.waypoints();
+    if (wps.length < 2) return;
+
+    const cfg = this.settings();
+    const intervalMin = cfg?.legTickIntervalMin ?? 1;
+    if (intervalMin <= 0) return;
+
+    const intervalSec = intervalMin * 60;
+    const legSummaries = (this.legs() && this.legs().length === wps.length - 1)
+      ? this.legs()
+      : describeLegs(wps);
+
+    const tickColor = cfg?.routeLineColor || '#2563eb';
+    const tickWeight = Math.max(2, (cfg?.routeLineWidth || 3.5) - 0.5);
+    const tickHalfPx = 5; // 10px perpendicular tick across the route line
+
+    for (let i = 0; i < wps.length - 1; i++) {
+      const p1 = wps[i];
+      const p2 = wps[i + 1];
+      const leg = legSummaries[i];
+      if (!leg || leg.eteSec <= 0) continue;
+
+      const numTicks = Math.floor(leg.eteSec / intervalSec);
+      if (numTicks <= 0) continue;
+
+      const pt1 = this.map.latLngToLayerPoint([p1.lat, p1.lon]);
+      const pt2 = this.map.latLngToLayerPoint([p2.lat, p2.lon]);
+      const dx = pt2.x - pt1.x;
+      const dy = pt2.y - pt1.y;
+      const len = Math.hypot(dx, dy);
+      if (len <= 0.001) continue;
+
+      // Normal perpendicular to route line
+      const nx = -dy / len;
+      const ny = dx / len;
+
+      for (let k = 1; k <= numTicks; k++) {
+        const tSec = k * intervalSec;
+        const frac = tSec / leg.eteSec;
+        if (frac >= 0.999) continue;
+
+        const centerLat = p1.lat + (p2.lat - p1.lat) * frac;
+        const centerLon = p1.lon + (p2.lon - p1.lon) * frac;
+        const centerPt = this.map.latLngToLayerPoint([centerLat, centerLon]);
+
+        const pA = centerPt.add([nx * tickHalfPx, ny * tickHalfPx]);
+        const pB = centerPt.subtract([nx * tickHalfPx, ny * tickHalfPx]);
+
+        const latlngA = this.map.layerPointToLatLng(pA);
+        const latlngB = this.map.layerPointToLatLng(pB);
+
+        const tickLine = L.polyline([latlngA, latlngB], {
+          color: tickColor,
+          weight: tickWeight,
+          opacity: 0.9,
+          interactive: true,
+        });
+
+        const tickMins = Math.round((tSec / 60) * 10) / 10;
+        const distSoFar = (leg.distanceNm * frac).toFixed(1);
+        tickLine.bindTooltip(`${tickMins} min (${distSoFar} NM)`, {
+          direction: 'top',
+          offset: [0, -4],
+        });
+
+        this.legTicksLayerGroup.addLayer(tickLine);
+      }
+    }
   }
 
   private syncAnnotationsFromWaypoints(): void {

@@ -9,6 +9,7 @@ export interface PlannerSettings {
   routeLineColor: string;          // default: '#2563eb'
   routeLineStyle: DashStyle;       // default: 'solid'
   routeLineWidth: number;          // default: 3.5 (px)
+  legTickIntervalMin: number;      // default: 1 (min, 0 = disabled)
 
   // Leg Info (Doghouse frame)
   doghouseFrameColor: string;      // default: '#1d4ed8'
@@ -36,6 +37,7 @@ export const DEFAULT_PLANNER_SETTINGS: PlannerSettings = {
   routeLineColor: '#2563eb',
   routeLineStyle: 'solid',
   routeLineWidth: 3.5,
+  legTickIntervalMin: 1,
   doghouseFrameColor: '#1d4ed8',
   doghouseFrameStyle: 'solid',
   doghouseFrameWidth: 1.6,

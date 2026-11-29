@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import * as L from 'leaflet';
 import { PlannerMap } from './planner-map';
 import { ISRAEL_CVFR_POINTS, ISRAEL_CVFR_ROUTES } from './cvfr-points';
+import { DEFAULT_PLANNER_SETTINGS } from './planner-settings';
 
 describe('PlannerMap', () => {
   let component: PlannerMap;
@@ -334,5 +335,81 @@ describe('PlannerMap', () => {
       lon: 34.84,
       rotation: 0,
     });
+  });
+
+  it('should render minute ticks on legs according to legTickIntervalMin setting', () => {
+    fixture.componentRef.setInput('hasActivePlan', true);
+    const waypoints = [
+      { name: 'LLHZ', lat: 32.18, lon: 34.83, altFt: 1000 },
+      { name: 'HADRA', lat: 32.44, lon: 34.83, altFt: 2000 },
+    ];
+    fixture.componentRef.setInput('waypoints', waypoints);
+    fixture.componentRef.setInput('settings', {
+      ...DEFAULT_PLANNER_SETTINGS,
+      legTickIntervalMin: 1,
+    });
+    fixture.detectChanges();
+
+    const legTicksLayerGroup = (component as any).legTicksLayerGroup as L.LayerGroup;
+    const ticks = legTicksLayerGroup.getLayers().filter(l => l instanceof L.Polyline);
+    expect(ticks.length).toBeGreaterThan(0);
+  });
+
+  it('should position databox to the left of the flight track and doghouse at 25% of leg by default', () => {
+    fixture.componentRef.setInput('hasActivePlan', true);
+    const waypoints = [
+      { name: 'LLHZ', lat: 32.18, lon: 34.83, altFt: 1000 },
+      { name: 'HADRA', lat: 32.44, lon: 34.83, altFt: 2000 },
+    ];
+    fixture.componentRef.setInput('waypoints', waypoints);
+    fixture.detectChanges();
+
+    // Flight heading is North (~0 deg)
+    // Left side is West (longitude < 34.83)
+    const wpDataBoxLayerGroup = (component as any).wpDataBoxLayerGroup as L.LayerGroup;
+    const dbMarkers = wpDataBoxLayerGroup.getLayers().filter(l => l instanceof L.Marker) as L.Marker[];
+    expect(dbMarkers.length).toBe(1);
+    const dbPos = dbMarkers[0].getLatLng();
+    expect(dbPos.lng).toBeLessThan(34.83);
+
+    // Doghouse default position should be anchored around 25% of the leg from LLHZ (lat ~ 32.245)
+    const doghouseLayerGroup = (component as any).doghouseLayerGroup as L.LayerGroup;
+    const dhMarker = doghouseLayerGroup.getLayers().find(l => l instanceof L.Marker) as L.Marker;
+    expect(dhMarker).toBeTruthy();
+    const dhPos = dhMarker.getLatLng();
+    // Midpoint is 32.31; 25% is ~32.245
+    expect(dhPos.lat).toBeLessThan(32.30);
+    expect(dhPos.lat).toBeGreaterThan(32.20);
+  });
+
+  it('should allow dragging databox and doghouse in readOnly mode without emitting events', () => {
+    fixture.componentRef.setInput('readOnly', true);
+    fixture.componentRef.setInput('hasActivePlan', false);
+    const waypoints = [
+      { name: 'LLHZ', lat: 32.18, lon: 34.83, altFt: 1000 },
+      { name: 'HADRA', lat: 32.44, lon: 34.83, altFt: 2000 },
+    ];
+    fixture.componentRef.setInput('waypoints', waypoints);
+    fixture.detectChanges();
+
+    let emittedDh: any = null;
+    component.doghouseChanged.subscribe(e => { emittedDh = e; });
+    let emittedDb: any = null;
+    component.wpDataBoxChanged.subscribe(e => { emittedDb = e; });
+
+    const doghouseLayerGroup = (component as any).doghouseLayerGroup as L.LayerGroup;
+    const dhMarker = doghouseLayerGroup.getLayers().find(l => l instanceof L.Marker) as L.Marker;
+    expect(dhMarker).toBeTruthy();
+    dhMarker.setLatLng([32.35, 34.90]);
+    dhMarker.fire('dragend');
+    expect(emittedDh).toBeNull();
+
+    const wpDataBoxLayerGroup = (component as any).wpDataBoxLayerGroup as L.LayerGroup;
+    const dbMarkers = wpDataBoxLayerGroup.getLayers().filter(l => l instanceof L.Marker) as L.Marker[];
+    expect(dbMarkers.length).toBe(1);
+    const dbMarker = dbMarkers[0];
+    dbMarker.setLatLng([32.46, 34.80]);
+    dbMarker.fire('dragend');
+    expect(emittedDb).toBeNull();
   });
 });

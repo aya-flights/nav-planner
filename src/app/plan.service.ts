@@ -85,6 +85,18 @@ function toIsoString(val: any): string {
   return String(val);
 }
 
+function withTimeout<T>(promise: Promise<T>, timeoutMs = 12000, opName = 'Operation'): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<T>((_, reject) =>
+      setTimeout(
+        () => reject(new Error(`${opName} timed out after ${timeoutMs / 1000}s. Check Firestore connection and rules.`)),
+        timeoutMs
+      )
+    ),
+  ]);
+}
+
 @Injectable({
   providedIn: 'root',
 })
@@ -93,7 +105,7 @@ export class PlanService {
 
   async getPlan(id: string): Promise<NavigationPlan | null> {
     const ref = doc(db, 'plans', id);
-    const snap = await getDoc(ref);
+    const snap = await withTimeout(getDoc(ref), 10000, 'Loading plan');
     if (!snap.exists()) {
       return null;
     }
@@ -115,7 +127,7 @@ export class PlanService {
       createdAt: now,
       updatedAt: now,
     };
-    await setDoc(docRef, data);
+    await withTimeout(setDoc(docRef, data), 12000, 'Saving plan');
     return docRef.id;
   }
 
@@ -126,12 +138,12 @@ export class PlanService {
     delete clean.ownerUid;
     delete clean.createdAt;
     clean.updatedAt = Timestamp.now();
-    await updateDoc(ref, clean);
+    await withTimeout(updateDoc(ref, clean), 12000, 'Updating plan');
   }
 
   async listUserPlans(ownerUid: string): Promise<NavigationPlan[]> {
     const q = query(this.plansCollection, where('ownerUid', '==', ownerUid));
-    const snap = await getDocs(q);
+    const snap = await withTimeout(getDocs(q), 10000, 'Loading user plans');
     const plans: NavigationPlan[] = [];
     snap.forEach((d) => {
       const data = d.data();
@@ -149,6 +161,6 @@ export class PlanService {
 
   async deletePlan(id: string): Promise<void> {
     const ref = doc(db, 'plans', id);
-    await deleteDoc(ref);
+    await withTimeout(deleteDoc(ref), 10000, 'Deleting plan');
   }
 }
