@@ -357,8 +357,10 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
   private wpDataBoxLayerGroup = L.layerGroup();
   private legTicksLayerGroup = L.layerGroup();
   private wpDataBoxPositions = new Map<string, L.LatLng>();
+  private wpDataBoxOffsets = new Map<string, { x: number; y: number }>();
   private wpDataBoxRotations = new Map<string, number>();
   private wpDataBoxEntries: Array<{
+    wpIndex: number;
     wpKey: string;
     wp: Waypoint;
     marker: L.Marker;
@@ -370,7 +372,24 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
   private baseLayersMap: Record<string, L.TileLayer> = {};
   private currentBaseLayer?: L.TileLayer;
   private doghousePositions = new Map<string, L.LatLng>();
+  private doghouseOffsets = new Map<string, { x: number; y: number }>();
   private doghouseRotations = new Map<string, number>();
+  private doghouseEntries: Array<{
+    legKey: string;
+    anchor: L.LatLng;
+    p1: Waypoint;
+    p2: Waypoint;
+    marker: L.Marker;
+    leaderLine: L.Polyline;
+  }> = [];
+  private vcpLabelOffsets = new Map<number, { x: number; y: number }>();
+  private vcpEntries: Array<{
+    index: number;
+    marker: L.Marker;
+    labelMarker: L.Marker;
+    leaderLine: L.Polyline;
+    radius: number;
+  }> = [];
 
   ngAfterViewInit(): void {
     this.initMap();
@@ -509,16 +528,44 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
     // Position controls nicely
     L.control.zoom({ position: 'topright' }).addTo(this.map);
 
-    // Keep undragged waypoint databoxes correctly positioned on zoom & redraw leg ticks
+    // Keep all annotation offsets (waypoint databoxes, doghouses, VCP labels) at a fixed pixel distance across zoom levels
     this.map.on('zoomend', () => {
+      if (!this.map) return;
       const currentWps = this.waypoints();
-      this.wpDataBoxEntries.forEach((entry, idx) => {
-        if (!this.wpDataBoxPositions.has(entry.wpKey) && this.map) {
-          const newPos = this.getWpDataBoxDefaultPos(idx, currentWps);
-          entry.marker.setLatLng(newPos);
-          entry.leaderLine.setLatLngs([L.latLng(entry.wp.lat, entry.wp.lon), newPos]);
+
+      this.wpDataBoxEntries.forEach((entry) => {
+        const anchor = L.latLng(entry.wp.lat, entry.wp.lon);
+        const offset = this.wpDataBoxOffsets.get(entry.wpKey);
+        const newPos = offset
+          ? this.offsetToLatLng(anchor, offset)
+          : this.getWpDataBoxDefaultPos(entry.wpIndex, currentWps);
+        if (offset) {
+          this.wpDataBoxPositions.set(entry.wpKey, newPos);
         }
+        entry.marker.setLatLng(newPos);
+        entry.leaderLine.setLatLngs([anchor, newPos]);
       });
+
+      this.doghouseEntries.forEach((entry) => {
+        const offset = this.doghouseOffsets.get(entry.legKey);
+        const newPos = offset
+          ? this.offsetToLatLng(entry.anchor, offset)
+          : this.getDoghouseDefaultPos(entry.p1, entry.p2);
+        if (offset) {
+          this.doghousePositions.set(entry.legKey, newPos);
+        }
+        entry.marker.setLatLng(newPos);
+        entry.leaderLine.setLatLngs([entry.anchor, newPos]);
+      });
+
+      this.vcpEntries.forEach((entry) => {
+        const anchor = entry.marker.getLatLng();
+        const offset = this.vcpLabelOffsets.get(entry.index) ?? { x: entry.radius + 42, y: -16 };
+        const newPos = this.offsetToLatLng(anchor, offset);
+        entry.labelMarker.setLatLng(newPos);
+        entry.leaderLine.setLatLngs([anchor, newPos]);
+      });
+
       this.renderLegTicks();
     });
 
@@ -883,8 +930,20 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
       let leaderLine: L.Polyline | null = null;
 
       if (!isAirport) {
+        const wpLatLng = L.latLng(wp.lat, wp.lon);
         const defaultPos = this.getWpDataBoxDefaultPos(idx, wps);
-        const dataBoxPos = this.wpDataBoxPositions.get(wpKey) ?? (wp.dataBoxPos ? L.latLng(wp.dataBoxPos.lat, wp.dataBoxPos.lon) : defaultPos);
+        const cachedOffset = this.wpDataBoxOffsets.get(wpKey);
+        let dataBoxPos: L.LatLng;
+        if (cachedOffset) {
+          dataBoxPos = this.offsetToLatLng(wpLatLng, cachedOffset);
+          this.wpDataBoxPositions.set(wpKey, dataBoxPos);
+        } else {
+          dataBoxPos = this.wpDataBoxPositions.get(wpKey) ?? (wp.dataBoxPos ? L.latLng(wp.dataBoxPos.lat, wp.dataBoxPos.lon) : defaultPos);
+          if (this.wpDataBoxPositions.has(wpKey) || wp.dataBoxPos) {
+            const offset = this.latLngToOffset(wpLatLng, dataBoxPos);
+            if (offset) this.wpDataBoxOffsets.set(wpKey, offset);
+          }
+        }
         const defaultRotation = this.getWpDataBoxDefaultRotation(idx, wps);
         const rotationDeg = this.wpDataBoxRotations.get(wpKey) ?? wp.dataBoxRotation ?? defaultRotation;
         const wpOpacity = (cfg.waypointOpacity > 1 ? cfg.waypointOpacity / 100 : cfg.waypointOpacity).toFixed(2);
@@ -892,7 +951,6 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
         const wpWeight = cfg.waypointFontWeight === 'bold' ? '700' : (cfg.waypointFontWeight === 'semibold' ? '600' : '400');
 
         // Dashed connector line between waypoint circle and databox (visible only while dragging)
-        const wpLatLng = L.latLng(wp.lat, wp.lon);
         leaderLine = L.polyline([wpLatLng, dataBoxPos], {
           color: '#000000',
           weight: 1,
@@ -960,9 +1018,12 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
 
         dataBoxMarker.on('dragend', (e: L.LeafletEvent) => {
           const pos = (e.target as L.Marker).getLatLng();
-          leaderLine?.setLatLngs([marker.getLatLng(), pos]);
+          const anchor = marker.getLatLng();
+          leaderLine?.setLatLngs([anchor, pos]);
           leaderLine?.setStyle({ opacity: 0 });
           this.wpDataBoxPositions.set(wpKey, pos);
+          const offset = this.latLngToOffset(anchor, pos);
+          if (offset) this.wpDataBoxOffsets.set(wpKey, offset);
           if (!this.readOnly() && this.hasActivePlan()) {
             const rot = this.wpDataBoxRotations.get(wpKey) ?? wp.dataBoxRotation ?? 0;
             this.wpDataBoxChanged.emit({
@@ -994,6 +1055,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
         }
 
         this.wpDataBoxEntries.push({
+          wpIndex: idx,
           wpKey,
           wp,
           marker: dataBoxMarker,
@@ -1030,6 +1092,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
 
     // 4. Create Navigation Doghouses for each leg
     this.doghouseLayerGroup.clearLayers();
+    this.doghouseEntries = [];
     if (this.showDoghouses() && wps.length >= 2) {
 
       for (let i = 0; i < wps.length - 1; i++) {
@@ -1044,7 +1107,18 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
         const anchorLatLng = L.latLng(anchorLat, anchorLon);
         const legKey = `${i}_${p1.name}_${p2.name}`;
         const defaultPos = this.getDoghouseDefaultPos(p1, p2);
-        const markerPos = this.doghousePositions.get(legKey) ?? (p1.doghousePos ? L.latLng(p1.doghousePos.lat, p1.doghousePos.lon) : defaultPos);
+        const cachedDhOffset = this.doghouseOffsets.get(legKey);
+        let markerPos: L.LatLng;
+        if (cachedDhOffset) {
+          markerPos = this.offsetToLatLng(anchorLatLng, cachedDhOffset);
+          this.doghousePositions.set(legKey, markerPos);
+        } else {
+          markerPos = this.doghousePositions.get(legKey) ?? (p1.doghousePos ? L.latLng(p1.doghousePos.lat, p1.doghousePos.lon) : defaultPos);
+          if (this.doghousePositions.has(legKey) || p1.doghousePos) {
+            const offset = this.latLngToOffset(anchorLatLng, markerPos);
+            if (offset) this.doghouseOffsets.set(legKey, offset);
+          }
+        }
 
         const legAlt = p2.altFt;
         const hdgNumber = `${Math.round(leg.courseDeg)}°`;
@@ -1142,6 +1216,8 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
           leaderLine.setLatLngs([anchorLatLng, pos]);
           leaderLine.setStyle({ opacity: 0 });
           this.doghousePositions.set(legKey, pos);
+          const offset = this.latLngToOffset(anchorLatLng, pos);
+          if (offset) this.doghouseOffsets.set(legKey, offset);
           if (!this.readOnly() && this.hasActivePlan()) {
             const rot = this.doghouseRotations.get(legKey) ?? p1.doghouseRotation ?? 0;
             this.doghouseChanged.emit({
@@ -1173,6 +1249,14 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
         if (canInteractWithDoghouse) {
           this.attachDoghouseRotateHandle(marker, legKey, i);
         }
+        this.doghouseEntries.push({
+          legKey,
+          anchor: anchorLatLng,
+          p1,
+          p2,
+          marker,
+          leaderLine,
+        });
       }
     }
   }
@@ -1504,8 +1588,10 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
   private syncAnnotationsFromWaypoints(): void {
     const wps = this.waypoints();
     this.wpDataBoxPositions.clear();
+    this.wpDataBoxOffsets.clear();
     this.wpDataBoxRotations.clear();
     this.doghousePositions.clear();
+    this.doghouseOffsets.clear();
     this.doghouseRotations.clear();
 
     wps.forEach((wp, idx) => {
@@ -1549,9 +1635,23 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
     container.classList.toggle('vcp-placing-cursor', this.placingCheckPoint());
   }
 
+  private offsetToLatLng(anchor: L.LatLng, offset: { x: number; y: number }): L.LatLng {
+    if (!this.map) return anchor;
+    const pt = this.map.latLngToLayerPoint(anchor);
+    return this.map.layerPointToLatLng(pt.add([offset.x, offset.y]));
+  }
+
+  private latLngToOffset(anchor: L.LatLng, pos: L.LatLng): { x: number; y: number } | null {
+    if (!this.map) return null;
+    const aPt = this.map.latLngToLayerPoint(anchor);
+    const pPt = this.map.latLngToLayerPoint(pos);
+    return { x: pPt.x - aPt.x, y: pPt.y - aPt.y };
+  }
+
   private renderVisualCheckPoints(): void {
     if (!this.map) return;
     this.vcpLayerGroup.clearLayers();
+    this.vcpEntries = [];
     const cfg = this.settings();
     const radius = Math.max(4, cfg.vcpCircleRadius || 12);
     const diameter = radius * 2;
@@ -1580,15 +1680,19 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
         offset: [0, -radius],
       });
 
-      // Default label position slightly to the right of the checkpoint circle
-      const defaultLabelPos = (() => {
-        if (this.map) {
-          const pt = this.map.latLngToLayerPoint(vcpLatLng);
-          return this.map.layerPointToLatLng(pt.add([radius + 42, -16]));
-        }
-        return L.latLng(vcp.lat + 0.001, vcp.lon + 0.002);
-      })();
-      const labelPos = vcp.labelPos ? L.latLng(vcp.labelPos.lat, vcp.labelPos.lon) : defaultLabelPos;
+      // Keep label at a fixed pixel offset from the VCP circle across zoom levels
+      const defaultOffset = { x: radius + 42, y: -16 };
+      let labelPos: L.LatLng;
+      if (this.vcpLabelOffsets.has(idx)) {
+        labelPos = this.offsetToLatLng(vcpLatLng, this.vcpLabelOffsets.get(idx)!);
+      } else if (vcp.labelPos) {
+        labelPos = L.latLng(vcp.labelPos.lat, vcp.labelPos.lon);
+        const offset = this.latLngToOffset(vcpLatLng, labelPos);
+        if (offset) this.vcpLabelOffsets.set(idx, offset);
+      } else {
+        labelPos = this.offsetToLatLng(vcpLatLng, defaultOffset);
+        this.vcpLabelOffsets.set(idx, defaultOffset);
+      }
       const rotationDeg = vcp.labelRotation ?? 0;
 
       // Dashed 1px black connector line (hidden by default, visible while dragging)
@@ -1655,8 +1759,11 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
       });
       labelMarker.on('dragend', (e: L.LeafletEvent) => {
         const pos = (e.target as L.Marker).getLatLng();
-        leaderLine.setLatLngs([marker.getLatLng(), pos]);
+        const anchor = marker.getLatLng();
+        leaderLine.setLatLngs([anchor, pos]);
         leaderLine.setStyle({ opacity: 0 });
+        const offset = this.latLngToOffset(anchor, pos);
+        if (offset) this.vcpLabelOffsets.set(idx, offset);
         if (canEdit) {
           this.checkPointLabelChanged.emit({
             index: idx,
@@ -1693,6 +1800,13 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
 
       this.vcpLayerGroup.addLayer(marker);
       this.vcpLayerGroup.addLayer(labelMarker);
+      this.vcpEntries.push({
+        index: idx,
+        marker,
+        labelMarker,
+        leaderLine,
+        radius,
+      });
     });
   }
 

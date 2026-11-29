@@ -502,4 +502,40 @@ describe('PlannerMap', () => {
     const html = (wpMarkers[0].options.icon as L.DivIcon).options.html as string;
     expect(html).toContain('wp-circle-resize-handle');
   });
+
+  it('should keep fixed pixel distance for databoxes, doghouses, and VCP labels across zoom levels', () => {
+    const waypoints = [
+      { name: 'LLHZ', lat: 32.18, lon: 34.83, altFt: 1000 },
+      { name: 'WP1', lat: 32.30, lon: 34.83, altFt: 2000 },
+    ];
+    fixture.componentRef.setInput('waypoints', waypoints);
+    fixture.componentRef.setInput('visualCheckPoints', [{ name: 'Tower', lat: 32.25, lon: 34.85 }]);
+    fixture.detectChanges();
+
+    const map = (component as any).map as L.Map;
+    const dbEntry = (component as any).wpDataBoxEntries[0];
+    const dhEntry = (component as any).doghouseEntries[0];
+    const vcpEntry = (component as any).vcpEntries[0];
+
+    const pixelDist = (a: L.LatLng, b: L.LatLng) => {
+      const p1 = map.latLngToLayerPoint(a);
+      const p2 = map.latLngToLayerPoint(b);
+      return Math.hypot(p2.x - p1.x, p2.y - p1.y);
+    };
+
+    const dbDistBefore = pixelDist(L.latLng(dbEntry.wp.lat, dbEntry.wp.lon), dbEntry.marker.getLatLng());
+    const dhDistBefore = pixelDist(dhEntry.anchor, dhEntry.marker.getLatLng());
+    const vcpDistBefore = pixelDist(vcpEntry.marker.getLatLng(), vcpEntry.labelMarker.getLatLng());
+
+    map.setZoom(13, { animate: false });
+    map.fire('zoomend');
+
+    const dbDistAfter = pixelDist(L.latLng(dbEntry.wp.lat, dbEntry.wp.lon), dbEntry.marker.getLatLng());
+    const dhDistAfter = pixelDist(dhEntry.anchor, dhEntry.marker.getLatLng());
+    const vcpDistAfter = pixelDist(vcpEntry.marker.getLatLng(), vcpEntry.labelMarker.getLatLng());
+
+    expect(dbDistAfter).toBeCloseTo(dbDistBefore, 0);
+    expect(dhDistAfter).toBeCloseTo(dhDistBefore, 0);
+    expect(vcpDistAfter).toBeCloseTo(vcpDistBefore, 0);
+  });
 });
