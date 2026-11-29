@@ -3,7 +3,7 @@ import { SlicePipe } from '@angular/common';
 import {
   Cartesian2, Cartesian3, Cartographic, Color, Entity, HeightReference, ImageryLayer, Ion, JulianDate, LabelStyle,
   Math as CMath, OpenStreetMapImageryProvider, PerspectiveFrustum, ScreenSpaceEventHandler,
-  ScreenSpaceEventType, Terrain, VerticalOrigin, Viewer, createOsmBuildingsAsync, sampleTerrainMostDetailed,
+  ScreenSpaceEventType, Terrain, VerticalOrigin, Viewer, createGooglePhotorealistic3DTileset, createOsmBuildingsAsync, sampleTerrainMostDetailed,
 } from 'cesium';
 import { egm96ToEllipsoid, ellipsoidToEgm96 } from 'egm96-universal';
 import { environment } from '../environments/environment';
@@ -358,7 +358,16 @@ export class App implements AfterViewInit, OnDestroy {
       navigationHelpButton: false, animation: false, timeline: false, fullscreenButton: false,
       infoBox: false, selectionIndicator: false,
     }));
-    if (this.hasToken) createOsmBuildingsAsync().then((b) => v.scene.primitives.add(b));
+    if (this.hasToken) {
+      createGooglePhotorealistic3DTileset()
+        .then((tileset) => {
+          v.scene.primitives.add(tileset);
+          v.scene.globe.show = false;
+        })
+        .catch(() => {
+          createOsmBuildingsAsync().then((b) => v.scene.primitives.add(b)).catch(() => {});
+        });
+    }
     v.scene.globe.enableLighting = true;
     v.scene.globe.depthTestAgainstTerrain = true;
     v.clock.currentTime = JulianDate.fromDate(new Date(new Date().toDateString() + ' 12:00 GMT+0200'));
