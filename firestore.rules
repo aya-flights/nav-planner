@@ -34,6 +34,10 @@ rules_version = '2';
 //       - dataBoxRotation: number (optional, -360 to 360)
 //       - doghousePos: map of { lat, lon } (optional, lat: -90 to 90, lon: -180 to 180)
 //       - doghouseRotation: number (optional, -360 to 360)
+//   - visualCheckPoints: list of maps (optional, max 100 items) - Visual check points:
+//       - name: string (required, 1-100 chars)
+//       - lat: number (required, -90 to 90)
+//       - lon: number (required, -180 to 180)
 //
 // ===============================================================
 
@@ -126,6 +130,23 @@ service cloud.firestore {
         (waypoints.size() == 0 || isValidWaypoint(waypoints[0]));
     }
 
+    // Validate an individual visual check point map
+    function isValidVisualCheckPoint(vcp) {
+      return vcp is map &&
+        vcp.keys().hasAll(['name', 'lat', 'lon']) &&
+        vcp.keys().hasOnly(['name', 'lat', 'lon']) &&
+        vcp.name is string && vcp.name.size() >= 1 && vcp.name.size() <= 100 &&
+        vcp.lat is number && vcp.lat >= -90 && vcp.lat <= 90 &&
+        vcp.lon is number && vcp.lon >= -180 && vcp.lon <= 180;
+    }
+
+    // Validate the visualCheckPoints array
+    function isValidVisualCheckPoints(visualCheckPoints) {
+      return visualCheckPoints is list &&
+        visualCheckPoints.size() <= 100 &&
+        (visualCheckPoints.size() == 0 || isValidVisualCheckPoint(visualCheckPoints[0]));
+    }
+
     // ===============================================================
     // Domain Validator (Validator Function Pattern)
     // Used in BOTH create and update operations to avoid update bypasses
@@ -133,7 +154,7 @@ service cloud.firestore {
 
     function isValidPlan(data) {
       return data.keys().hasAll(['name', 'authorName', 'ownerUid', 'createdAt', 'updatedAt', 'isPublic', 'speeds', 'wind', 'waypoints']) &&
-        data.keys().hasOnly(['name', 'description', 'authorName', 'authorEmail', 'ownerUid', 'createdAt', 'updatedAt', 'isPublic', 'speeds', 'wind', 'waypoints']) &&
+        data.keys().hasOnly(['name', 'description', 'authorName', 'authorEmail', 'ownerUid', 'createdAt', 'updatedAt', 'isPublic', 'speeds', 'wind', 'waypoints', 'visualCheckPoints']) &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
         (!('description' in data) || (data.description is string && data.description.size() <= 500)) &&
         data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100 &&
@@ -144,7 +165,8 @@ service cloud.firestore {
         data.isPublic is bool &&
         isValidSpeeds(data.speeds) &&
         isValidWind(data.wind) &&
-        isValidWaypoints(data.waypoints);
+        isValidWaypoints(data.waypoints) &&
+        (!('visualCheckPoints' in data) || isValidVisualCheckPoints(data.visualCheckPoints));
     }
 
     // ===============================================================

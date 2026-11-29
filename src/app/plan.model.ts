@@ -1,4 +1,4 @@
-import { Waypoint } from './route';
+import { VisualCheckPoint, Waypoint } from './route';
 import { Speeds, Wind } from './flight';
 
 export interface NavigationPlan {
@@ -14,4 +14,5 @@ export interface NavigationPlan {
   speeds: Speeds;
   wind: Wind;
   waypoints: Waypoint[];
+  visualCheckPoints?: VisualCheckPoint[];
 }

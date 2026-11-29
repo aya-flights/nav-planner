@@ -22,9 +22,14 @@ export interface PlannerSettings {
   // Waypoint (Data Box / Marker)
   waypointCircleRadius: number;    // default: 30 (px)
   waypointFrameColor: string;      // default: '#3b82f6'
+  waypointShowName: boolean;       // default: true
   waypointTextSize: number;        // default: 12 (px)
   waypointFontWeight: TextWeight;  // default: 'normal'
   waypointOpacity: number;         // default: 92 (percentage 0 to 100)
+
+  // Visual Check Point
+  vcpCircleRadius: number;         // default: 12 (px)
+  vcpColor: string;                // default: '#f97316' (orange)
 }
 
 export const DEFAULT_PLANNER_SETTINGS: PlannerSettings = {
@@ -41,9 +46,12 @@ export const DEFAULT_PLANNER_SETTINGS: PlannerSettings = {
   doghouseOpacity: 100,
   waypointCircleRadius: 30,
   waypointFrameColor: '#3b82f6',
+  waypointShowName: true,
   waypointTextSize: 12,
   waypointFontWeight: 'normal',
   waypointOpacity: 92,
+  vcpCircleRadius: 12,
+  vcpColor: '#f97316',
 };
 
 const SETTINGS_KEY = 'c172_planner_settings';
@@ -106,11 +114,15 @@ export function parsePlannerSettings(rawText: string): PlannerSettings {
 
   if (typeof rec['waypointCircleRadius'] === 'number' && Number.isFinite(rec['waypointCircleRadius'])) next.waypointCircleRadius = rec['waypointCircleRadius'];
   if (typeof rec['waypointFrameColor'] === 'string') next.waypointFrameColor = rec['waypointFrameColor'];
+  if (typeof rec['waypointShowName'] === 'boolean') next.waypointShowName = rec['waypointShowName'];
   if (typeof rec['waypointTextSize'] === 'number' && Number.isFinite(rec['waypointTextSize'])) next.waypointTextSize = rec['waypointTextSize'];
   if (VALID_TEXT_WEIGHTS.has(rec['waypointFontWeight'] as TextWeight)) next.waypointFontWeight = rec['waypointFontWeight'] as TextWeight;
   if (typeof rec['waypointOpacity'] === 'number' && Number.isFinite(rec['waypointOpacity'])) {
     next.waypointOpacity = rec['waypointOpacity'] <= 1 ? Math.round(rec['waypointOpacity'] * 100) : rec['waypointOpacity'];
   }
+
+  if (typeof rec['vcpCircleRadius'] === 'number' && Number.isFinite(rec['vcpCircleRadius'])) next.vcpCircleRadius = rec['vcpCircleRadius'];
+  if (typeof rec['vcpColor'] === 'string') next.vcpColor = rec['vcpColor'];
 
   return next;
 }

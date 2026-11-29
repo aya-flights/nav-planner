@@ -425,4 +425,50 @@ describe('PlannerMap', () => {
     dbMarker.fire('dragend');
     expect(emittedDb).toBeNull();
   });
+
+  it('should use leg ETE in waypoint databox and allow toggling waypoint name off', () => {
+    const waypoints = [
+      { name: 'LLHZ', lat: 32.18, lon: 34.83, altFt: 1000 },
+      { name: 'WP1', lat: 32.28, lon: 34.83, altFt: 2000 },
+      { name: 'WP2', lat: 32.38, lon: 34.83, altFt: 2000 },
+    ];
+    fixture.componentRef.setInput('waypoints', waypoints);
+    fixture.componentRef.setInput('legs', [
+      { courseDeg: 0, distanceNm: 6, eteSec: 180 },
+      { courseDeg: 0, distanceNm: 6, eteSec: 240 },
+    ]);
+    fixture.detectChanges();
+
+    const wpDataBoxLayerGroup = (component as any).wpDataBoxLayerGroup as L.LayerGroup;
+    const dbMarkers = wpDataBoxLayerGroup.getLayers().filter(l => l instanceof L.Marker) as L.Marker[];
+    expect(dbMarkers.length).toBe(2);
+
+    const wp2Html = (dbMarkers[1].options.icon as L.DivIcon).options.html as string;
+    expect(wp2Html).toContain('04:00'); // leg 2 ETE (240s), not 07:00 cumulative
+    expect(wp2Html).toContain('wp-databox-name');
+
+    fixture.componentRef.setInput('settings', { ...DEFAULT_PLANNER_SETTINGS, waypointShowName: false });
+    fixture.detectChanges();
+    const updatedMarkers = wpDataBoxLayerGroup.getLayers().filter(l => l instanceof L.Marker) as L.Marker[];
+    const updatedHtml = (updatedMarkers[1].options.icon as L.DivIcon).options.html as string;
+    expect(updatedHtml).not.toContain('wp-databox-name');
+  });
+
+  it('should render Visual Check Points as configurable orange circles and toggle placing cursor', () => {
+    fixture.componentRef.setInput('visualCheckPoints', [{ name: 'Water Tower', lat: 32.3, lon: 34.9 }]);
+    fixture.componentRef.setInput('settings', { ...DEFAULT_PLANNER_SETTINGS, vcpCircleRadius: 16, vcpColor: '#f97316' });
+    fixture.componentRef.setInput('placingCheckPoint', true);
+    fixture.detectChanges();
+
+    const vcpLayerGroup = (component as any).vcpLayerGroup as L.LayerGroup;
+    const markers = vcpLayerGroup.getLayers().filter(l => l instanceof L.Marker) as L.Marker[];
+    expect(markers.length).toBe(1);
+
+    const icon = markers[0].options.icon as L.DivIcon;
+    expect(icon.options.iconSize).toEqual([32, 32]);
+    expect(icon.options.html as string).toContain('#f97316');
+
+    const mapContainer = (component as any).map?.getContainer() as HTMLElement;
+    expect(mapContainer.classList.contains('vcp-placing-cursor')).toBe(true);
+  });
 });

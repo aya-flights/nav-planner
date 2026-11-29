@@ -71,6 +71,13 @@ function cleanPlanData(plan: Partial<NavigationPlan>): any {
   if (plan.authorEmail) {
     data.authorEmail = String(plan.authorEmail).slice(0, 100);
   }
+  if (Array.isArray(plan.visualCheckPoints)) {
+    data.visualCheckPoints = plan.visualCheckPoints.slice(0, 100).map((v) => ({
+      name: String(v.name || 'VCP').slice(0, 100),
+      lat: Number(Number(v.lat).toFixed(6)),
+      lon: Number(Number(v.lon).toFixed(6)),
+    }));
+  }
   return data;
 }
 

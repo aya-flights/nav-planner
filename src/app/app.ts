@@ -29,8 +29,8 @@ import {
   buildTrajectory, describeApproach, describeLegs, distanceM, sampleAt,
 } from './flight';
 import {
-  AIRPORTS, CLIMB_RANGE, CRUISE_RANGE, WIND_KT_RANGE, MAG_VAR_RANGE, Waypoint, isAirportWaypoint,
-  loadPlanName, loadRoute, loadSpeeds, loadWind, loadMagVar, savePlanName, setMagVar, parseRouteFile, resolveCodeToWaypoint, saveRoute, setSpeed, setWind,
+  AIRPORTS, CLIMB_RANGE, CRUISE_RANGE, WIND_KT_RANGE, MAG_VAR_RANGE, VisualCheckPoint, Waypoint,
+  loadPlanName, loadRoute, loadSpeeds, loadVisualCheckPoints, loadWind, loadMagVar, savePlanName, setMagVar, parseRouteFile, resolveCodeToWaypoint, saveRoute, saveVisualCheckPoints, setSpeed, setWind,
 } from './route';
 
 const FT = 3.28084;
@@ -231,11 +231,8 @@ export class App implements AfterViewInit, OnDestroy {
   protected readonly magVarRange = MAG_VAR_RANGE;
   protected readonly trajectory = computed(() => buildTrajectory(this.waypoints(), this.speeds(), this.wind()));
   protected readonly legs = computed(() => describeLegs(this.waypoints(), this.speeds(), this.wind(), this.magVar()));
-  protected readonly visualCheckPoints = computed(() =>
-    this.waypoints()
-      .map((wp, index) => ({ wp, index }))
-      .filter(({ wp }) => !isAirportWaypoint(wp))
-  );
+  protected readonly visualCheckPoints = signal<VisualCheckPoint[]>(loadVisualCheckPoints());
+  protected readonly placingCheckPoint = signal(false);
   protected readonly approach = computed(() => describeApproach(this.waypoints(), this.wind()));
   protected readonly duration = computed(() => this.trajectory().at(-1)?.t ?? 0);
   protected readonly totalNm = computed(() => {
@@ -723,6 +720,43 @@ export class App implements AfterViewInit, OnDestroy {
     }
   }
 
+  protected togglePlacingCheckPoint() {
+    if (this.readOnly() || !this.hasActivePlan()) return;
+    this.placingCheckPoint.update((v) => !v);
+  }
+
+  protected onCheckPointAdded(vcp: VisualCheckPoint) {
+    if (this.readOnly() || !this.hasActivePlan()) return;
+    const next = [...this.visualCheckPoints(), vcp];
+    this.visualCheckPoints.set(next);
+    saveVisualCheckPoints(next);
+    this.placingCheckPoint.set(false);
+    this.notify(`Added visual check point "${vcp.name}"`);
+  }
+
+  protected onCheckPointMoved({ index, lat, lon }: { index: number; lat: number; lon: number }) {
+    if (this.readOnly() || !this.hasActivePlan()) return;
+    const next = this.visualCheckPoints().map((v, i) => (i === index ? { ...v, lat, lon } : v));
+    this.visualCheckPoints.set(next);
+    saveVisualCheckPoints(next);
+  }
+
+  protected editCheckPoint(index: number, name: string) {
+    if (this.readOnly() || !this.hasActivePlan()) return;
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    const next = this.visualCheckPoints().map((v, i) => (i === index ? { ...v, name: trimmed } : v));
+    this.visualCheckPoints.set(next);
+    saveVisualCheckPoints(next);
+  }
+
+  protected removeCheckPoint(index: number) {
+    if (this.readOnly() || !this.hasActivePlan()) return;
+    const next = this.visualCheckPoints().filter((_, i) => i !== index);
+    this.visualCheckPoints.set(next);
+    saveVisualCheckPoints(next);
+  }
+
   protected exportSettings() {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(this.plannerSettings(), null, 2)], { type: 'application/json' }));
@@ -811,6 +845,9 @@ export class App implements AfterViewInit, OnDestroy {
     const isOwner = !forceReadOnly && !!currentUid && plan.ownerUid === currentUid;
     this.readOnly.set(!isOwner);
     this.waypoints.set(plan.waypoints);
+    const vcps = plan.visualCheckPoints || [];
+    this.visualCheckPoints.set(vcps);
+    saveVisualCheckPoints(vcps);
     if (plan.speeds) this.speeds.set(plan.speeds);
     if (plan.wind) this.wind.set(plan.wind);
     saveRoute(plan.waypoints);
@@ -982,6 +1019,7 @@ export class App implements AfterViewInit, OnDestroy {
           speeds: this.speeds(),
           wind: this.wind(),
           waypoints: this.waypoints(),
+          visualCheckPoints: this.visualCheckPoints(),
         });
         const updated = await this.planService.getPlan(current.id);
         if (updated) this.activePlan.set(updated);
@@ -1000,6 +1038,7 @@ export class App implements AfterViewInit, OnDestroy {
           speeds: this.speeds(),
           wind: this.wind(),
           waypoints: this.waypoints(),
+          visualCheckPoints: this.visualCheckPoints(),
         });
         const created = await this.planService.getPlan(newId);
         if (created) this.activePlan.set(created);
@@ -1047,6 +1086,7 @@ export class App implements AfterViewInit, OnDestroy {
           speeds: this.speeds(),
           wind: this.wind(),
           waypoints: this.waypoints(),
+          visualCheckPoints: this.visualCheckPoints(),
         });
         const created = await this.planService.getPlan(planId);
         if (created) this.activePlan.set(created);
@@ -1071,6 +1111,7 @@ export class App implements AfterViewInit, OnDestroy {
           speeds: this.speeds(),
           wind: this.wind(),
           waypoints: this.waypoints(),
+          visualCheckPoints: this.visualCheckPoints(),
         });
         const updated = await this.planService.getPlan(planId);
         if (updated) this.activePlan.set(updated);

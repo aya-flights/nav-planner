@@ -4,8 +4,10 @@
   @if (mode() === 'plan') {
     <app-planner-map
       [waypoints]="waypoints()"
+      [visualCheckPoints]="visualCheckPoints()"
       [legs]="legs()"
       [mapClickAdd]="plannerSettings().mapClickAdd"
+      [placingCheckPoint]="placingCheckPoint()"
       [settings]="plannerSettings()"
       [readOnly]="readOnly()"
       [hasActivePlan]="hasActivePlan()"
@@ -17,6 +19,8 @@
       (waypointAdded)="onWaypointAdded($event)"
       (waypointMoved)="onPlannerWpMoved($event)"
       (waypointRemoved)="remove($event)"
+      (checkPointAdded)="onCheckPointAdded($event)"
+      (checkPointMoved)="onCheckPointMoved($event)"
       (doghouseChanged)="onDoghouseChanged($event)"
       (wpDataBoxChanged)="onWpDataBoxChanged($event)"
     />
@@ -233,11 +237,12 @@
                     @if (readOnly()) {
                       <span class="ro-badge">READ ONLY</span>
                     } @else {
-                      <button type="button" class="chip" [class.on]="plannerSettings().mapClickAdd" [attr.aria-pressed]="plannerSettings().mapClickAdd" (click)="updatePlannerSetting('mapClickAdd', !plannerSettings().mapClickAdd)" title="Toggle map click mode">
+                      <button type="button" class="chip" [class.on]="plannerSettings().mapClickAdd" [attr.aria-pressed]="plannerSettings().mapClickAdd" (click)="placingCheckPoint.set(false); updatePlannerSetting('mapClickAdd', !plannerSettings().mapClickAdd)" title="Toggle map click mode">
                         {{ plannerSettings().mapClickAdd ? 'Map Draw' : 'Map Pan' }}
                       </button>
-                      <button type="button" (click)="undo()" [disabled]="!canUndo()" title="Undo (Ctrl/Cmd+Z)">Undo</button>
-                      <button type="button" (click)="requestClear()" [disabled]="!waypoints().length" title="Clear route">Clear</button>
+                      <button type="button" class="chip vcp-add-btn" [class.on]="placingCheckPoint()" [attr.aria-pressed]="placingCheckPoint()" (click)="togglePlacingCheckPoint()" title="Pin a visual check point on the map">
+                        + Check Point
+                      </button>
                     }
                     <button type="button" class="primary fly-btn" (click)="fly()" [disabled]="waypoints().length < 2">✈ Fly route</button>
                   </div>
@@ -312,22 +317,17 @@
                     }
                   } @else {
                     @if (!visualCheckPoints().length) {
-                      <p class="subtab-empty">No visual check points in this route yet. Add intermediate waypoints between airfields on the map.</p>
+                      <p class="subtab-empty">No visual check points yet. Click "+ Check Point" above and click on the map to pin one.</p>
                     } @else {
-                      <ol class="wp-list" role="list">
-                        @for (item of visualCheckPoints(); track item.index) {
+                      <ol class="wp-list vcp-list" role="list">
+                        @for (vcp of visualCheckPoints(); track $index; let i = $index) {
                           <li class="wp-entry">
                             <div class="wp-item">
-                              <span class="idx">{{ item.index + 1 }}</span>
-                              <input class="name" [disabled]="readOnly()" maxlength="40" [value]="item.wp.name" (change)="edit(item.index, 'name', $any($event.target).value)" aria-label="Visual checkpoint {{ item.index + 1 }} name" />
-                              <input class="alt" [disabled]="readOnly()" type="number" step="100" [value]="item.wp.altFt" (change)="edit(item.index, 'altFt', $any($event.target).value)" aria-label="Visual checkpoint {{ item.index + 1 }} altitude (ft MSL)" />
-                              <span class="unit">ft</span>
-                              <button type="button" class="icon-btn" (click)="move(item.index, -1)" [disabled]="readOnly() || item.index === 0" title="Move up" aria-label="Move visual checkpoint {{ item.index + 1 }} up">↑</button>
-                              <button type="button" class="icon-btn" (click)="move(item.index, 1)" [disabled]="readOnly() || item.index === waypoints().length - 1" title="Move down" aria-label="Move visual checkpoint {{ item.index + 1 }} down">↓</button>
-                              <button type="button" class="icon-btn" (click)="remove(item.index)" [disabled]="readOnly()" title="Remove" aria-label="Remove visual checkpoint {{ item.index + 1 }}">✕</button>
-                              @if (isLow(item.wp)) { <span class="warn" title="Less than 1000 ft above terrain">LOW</span> }
+                              <span class="idx vcp-idx">{{ i + 1 }}</span>
+                              <input class="name" [disabled]="readOnly()" maxlength="40" [value]="vcp.name" (change)="editCheckPoint(i, $any($event.target).value)" aria-label="Visual check point {{ i + 1 }} name" />
+                              <button type="button" class="icon-btn" (click)="removeCheckPoint(i)" [disabled]="readOnly()" title="Remove" aria-label="Remove visual check point {{ i + 1 }}">✕</button>
                             </div>
-                            <div class="vcp-coords">{{ item.wp.lat.toFixed(4) }}°, {{ item.wp.lon.toFixed(4) }}°</div>
+                            <div class="vcp-coords">{{ vcp.lat.toFixed(4) }}°, {{ vcp.lon.toFixed(4) }}°</div>
                           </li>
                         }
                       </ol>
@@ -366,6 +366,8 @@
                       <button type="button" (click)="forkPlan()" title="Make an editable copy for yourself">Duplicate to Edit</button>
                       <button type="button" (click)="exportRoute()" [disabled]="!waypoints().length">Export</button>
                     } @else {
+                      <button type="button" (click)="undo()" [disabled]="!canUndo()" title="Undo (Ctrl/Cmd+Z)">Undo</button>
+                      <button type="button" (click)="requestClear()" [disabled]="!waypoints().length">Clear</button>
                       <button type="button" (click)="exportRoute()" [disabled]="!waypoints().length">Export</button>
                       <label class="btn" tabindex="0" (keydown.enter)="$any($event.currentTarget).click()">Import<input type="file" accept=".json,application/json" hidden (change)="importRoute($any($event.target))" /></label>
                     }
@@ -599,6 +601,10 @@
                     <input id="cfg-wp-frame-color" type="color" [value]="plannerSettings().waypointFrameColor" (change)="updatePlannerSetting('waypointFrameColor', $any($event.target).value)" />
                   </div>
                   <div class="config-row">
+                    <label for="cfg-wp-show-name">Show waypoint name</label>
+                    <input id="cfg-wp-show-name" type="checkbox" [checked]="plannerSettings().waypointShowName" (change)="updatePlannerSetting('waypointShowName', $any($event.target).checked)" />
+                  </div>
+                  <div class="config-row">
                     <label for="cfg-wp-text-size">Data Box text size</label>
                     <div class="field-with-unit">
                       <input id="cfg-wp-text-size" type="number" min="8" max="18" step="1" [value]="plannerSettings().waypointTextSize" (change)="updatePlannerSetting('waypointTextSize', +$any($event.target).value)" />
@@ -619,6 +625,24 @@
                       <option value="semibold">Semibold</option>
                       <option value="bold">Bold</option>
                     </select>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Visual Check Point Category -->
+              <div class="settings-group">
+                <div class="group-title">Visual Check Point</div>
+                <div class="config-grid">
+                  <div class="config-row">
+                    <label for="cfg-vcp-radius">Circle radius</label>
+                    <div class="field-with-unit">
+                      <input id="cfg-vcp-radius" type="number" min="4" max="60" step="1" [value]="plannerSettings().vcpCircleRadius" (change)="updatePlannerSetting('vcpCircleRadius', +$any($event.target).value)" />
+                      <span class="unit">px</span>
+                    </div>
+                  </div>
+                  <div class="config-row">
+                    <label for="cfg-vcp-color">Color</label>
+                    <input id="cfg-vcp-color" type="color" [value]="plannerSettings().vcpColor" (change)="updatePlannerSetting('vcpColor', $any($event.target).value)" />
                   </div>
                 </div>
               </div>

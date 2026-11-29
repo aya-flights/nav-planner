@@ -3,7 +3,7 @@ import {
   input, output, viewChild
 } from '@angular/core';
 import * as L from 'leaflet';
-import { isAirportWaypoint, Waypoint } from './route';
+import { isAirportWaypoint, VisualCheckPoint, Waypoint } from './route';
 import { bearing, describeLegs, LegSummary } from './flight';
 import { CvfrReportingPoint, CvfrRoute, ISRAEL_CVFR_POINTS, ISRAEL_CVFR_ROUTES } from './cvfr-points';
 import { DashStyle, DEFAULT_PLANNER_SETTINGS, PlannerSettings } from './planner-settings';
@@ -253,13 +253,32 @@ export interface RouteEditEvent {
     :host ::ng-deep .wp-databox-rotate-handle:active {
       cursor: grabbing;
     }
+    :host ::ng-deep .leaflet-container.vcp-placing-cursor {
+      cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%23f97316' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%23f97316'/%3E%3Cline x1='16' y1='1' x2='16' y2='8' stroke='%23f97316' stroke-width='2'/%3E%3Cline x1='16' y1='24' x2='16' y2='31' stroke='%23f97316' stroke-width='2'/%3E%3Cline x1='1' y1='16' x2='8' y2='16' stroke='%23f97316' stroke-width='2'/%3E%3Cline x1='24' y1='16' x2='31' y2='16' stroke='%23f97316' stroke-width='2'/%3E%3C/svg%3E") 16 16, crosshair !important;
+    }
+    :host ::ng-deep .vcp-planner-marker {
+      background: transparent;
+      border: none;
+    }
+    :host ::ng-deep .vcp-planner-circle {
+      border-radius: 50%;
+      box-sizing: border-box;
+      pointer-events: auto;
+      cursor: grab;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+    }
+    :host ::ng-deep .vcp-planner-circle:active {
+      cursor: grabbing;
+    }
   `],
 })
 export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
   readonly waypoints = input<Waypoint[]>([]);
+  readonly visualCheckPoints = input<VisualCheckPoint[]>([]);
   readonly legs = input<LegSummary[]>([]);
   readonly showDoghouses = input(true);
   readonly mapClickAdd = input(true);
+  readonly placingCheckPoint = input(false);
   readonly showCvfrPoints = input(true);
   readonly showCvfrRoutes = input(true);
   readonly settings = input<PlannerSettings>(DEFAULT_PLANNER_SETTINGS);
@@ -276,6 +295,8 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
   readonly waypointAdded = output<Waypoint>();
   readonly waypointMoved = output<{ index: number; lat: number; lon: number }>();
   readonly waypointRemoved = output<number>();
+  readonly checkPointAdded = output<VisualCheckPoint>();
+  readonly checkPointMoved = output<{ index: number; lat: number; lon: number }>();
   readonly doghouseChanged = output<{ legIndex: number; lat: number; lon: number; rotation: number }>();
   readonly wpDataBoxChanged = output<{ wpIndex: number; lat: number; lon: number; rotation: number }>();
 
@@ -283,6 +304,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
   private map?: L.Map;
   private routeLine?: L.Polyline;
   private wpMarkers: L.Marker[] = [];
+  private vcpLayerGroup = L.layerGroup();
   private wpDataBoxLayerGroup = L.layerGroup();
   private legTicksLayerGroup = L.layerGroup();
   private wpDataBoxPositions = new Map<string, L.LatLng>();
@@ -312,6 +334,12 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
     }
     if (changes['waypoints'] || changes['legs'] || changes['settings'] || changes['readOnly']) {
       this.updateVisuals();
+    }
+    if (changes['visualCheckPoints'] || changes['settings'] || changes['readOnly'] || changes['hasActivePlan']) {
+      this.renderVisualCheckPoints();
+    }
+    if (changes['placingCheckPoint']) {
+      this.updatePlacingCursor();
     }
     if (changes['activeBaseLayer']) {
       this.updateActiveBaseLayer();
@@ -417,6 +445,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
     if (this.showNavDoghouses()) initialLayers.push(this.doghouseLayerGroup);
     if (this.showWaypointDataBoxes()) initialLayers.push(this.wpDataBoxLayerGroup);
     initialLayers.push(this.legTicksLayerGroup);
+    initialLayers.push(this.vcpLayerGroup);
 
     this.map = L.map(el, {
       center: [initialLat, initialLon],
@@ -445,12 +474,24 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
     this.buildCvfrPointsLayer();
     this.buildCvfrRoutesLayer();
     this.syncAnnotationsFromWaypoints();
+    this.renderVisualCheckPoints();
+    this.updatePlacingCursor();
 
-    // Map click to add waypoint
+    // Map click to add visual check point or waypoint
     this.map.on('click', (e: L.LeafletMouseEvent) => {
-      if (this.readOnly() || !this.hasActivePlan() || !this.mapClickAdd()) return;
+      if (this.readOnly() || !this.hasActivePlan()) return;
       const lat = Number(e.latlng.lat.toFixed(5));
       const lon = Number(e.latlng.lng.toFixed(5));
+      if (this.placingCheckPoint()) {
+        const currentVcp = this.visualCheckPoints();
+        this.checkPointAdded.emit({
+          name: `VCP ${currentVcp.length + 1}`,
+          lat,
+          lon,
+        });
+        return;
+      }
+      if (!this.mapClickAdd()) return;
       const current = this.waypoints();
       const altFt = current.at(-1)?.altFt ?? 1500;
       const wp: Waypoint = {
@@ -746,13 +787,10 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
       ? this.legs()
       : describeLegs(wps);
 
-    // 3. Create interactive draggable waypoint markers & rotatable databoxes with ETE
-    let cumulativeEteSec = 0;
+    // 3. Create interactive draggable waypoint markers & rotatable databoxes with leg ETE
     wps.forEach((wp, idx) => {
-      if (idx > 0 && legSummaries[idx - 1]) {
-        cumulativeEteSec += legSummaries[idx - 1].eteSec;
-      }
-      const eteFormatted = this.formatEte(cumulativeEteSec, idx > 0);
+      const legEteSec = idx > 0 && legSummaries[idx - 1] ? legSummaries[idx - 1].eteSec : 0;
+      const eteFormatted = this.formatEte(legEteSec, idx > 0);
 
       // A. Draggable empty circle marker (moves the waypoint lat/lon coordinates)
       const radius = cfg.waypointCircleRadius || 30;
@@ -831,7 +869,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
                 white-space: nowrap;
                 user-select: none;
               ">
-                <span class="wp-databox-name" style="font-weight: ${wpWeight}; color: #0f172a; line-height: 1.2;">${wp.name}</span>
+                ${cfg.waypointShowName !== false ? `<span class="wp-databox-name" style="font-weight: ${wpWeight}; color: #0f172a; line-height: 1.2;">${wp.name}</span>` : ''}
                 <span class="wp-databox-ete" style="color: #000000; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: ${Math.max(9, textSize - 1)}px; font-weight: ${wpWeight}; line-height: 1.2;">${eteFormatted}</span>
                 ${handleHtml}
               </div>
@@ -1445,5 +1483,55 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
       return `${h}h${String(remM).padStart(2, '0')}m`;
     }
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+
+  private updatePlacingCursor(): void {
+    const container = this.map?.getContainer();
+    if (!container) return;
+    container.classList.toggle('vcp-placing-cursor', this.placingCheckPoint());
+  }
+
+  private renderVisualCheckPoints(): void {
+    if (!this.map) return;
+    this.vcpLayerGroup.clearLayers();
+    const cfg = this.settings();
+    const radius = Math.max(4, cfg.vcpCircleRadius || 12);
+    const diameter = radius * 2;
+    const color = cfg.vcpColor || '#f97316';
+    const canEdit = !this.readOnly() && this.hasActivePlan();
+
+    this.visualCheckPoints().forEach((vcp, idx) => {
+      const icon = L.divIcon({
+        className: 'vcp-planner-marker',
+        html: `<div class="vcp-planner-circle" style="width: ${diameter}px; height: ${diameter}px; border: 2.5px solid ${color}; background: ${color}33;"></div>`,
+        iconSize: [diameter, diameter],
+        iconAnchor: [radius, radius],
+      });
+
+      const marker = L.marker([vcp.lat, vcp.lon], {
+        icon,
+        draggable: canEdit,
+        autoPan: canEdit,
+        zIndexOffset: 450,
+      });
+
+      marker.bindTooltip(`VCP ${idx + 1}: ${vcp.name}`, {
+        direction: 'top',
+        offset: [0, -radius],
+      });
+
+      if (canEdit) {
+        marker.on('dragend', (e: L.LeafletEvent) => {
+          const pos = (e.target as L.Marker).getLatLng();
+          this.checkPointMoved.emit({
+            index: idx,
+            lat: Number(pos.lat.toFixed(5)),
+            lon: Number(pos.lng.toFixed(5)),
+          });
+        });
+      }
+
+      this.vcpLayerGroup.addLayer(marker);
+    });
   }
 }

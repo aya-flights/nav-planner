@@ -94,7 +94,7 @@ describe('App Route Planner Drawer & Tabs', () => {
     (app as any).activeTab.set('settings');
     fixture.detectChanges();
     const settingsGroupTitles = Array.from(el.querySelectorAll('.group-title')).map(e => e.textContent?.trim());
-    expect(settingsGroupTitles).toEqual(['Leg', 'Leg Info', 'Waypoint']);
+    expect(settingsGroupTitles).toEqual(['Leg', 'Leg Info', 'Waypoint', 'Visual Check Point']);
 
     // Map click checkbox and Leg connector row should be removed from Settings
     expect(el.querySelector('#cfg-map-click')).toBeNull();
@@ -631,14 +631,17 @@ describe('App Route Planner Drawer & Tabs', () => {
     expect(toggleBtn?.textContent?.trim()).toBe('Map Pan');
 
     const topBtnTexts = Array.from(topBar?.querySelectorAll('button') ?? []).map((b) => b.textContent?.trim());
-    expect(topBtnTexts).toContain('Undo');
-    expect(topBtnTexts).toContain('Clear');
+    expect(topBtnTexts).toContain('+ Check Point');
     expect(topBtnTexts.some((t) => t?.includes('Fly route'))).toBe(true);
 
     const scrollable = el.querySelector('.route-scrollable');
     const footer = el.querySelector('.route-footer');
     expect(scrollable).toBeTruthy();
     expect(footer).toBeTruthy();
+
+    const footerBtnTexts = Array.from(footer?.querySelectorAll('button') ?? []).map((b) => b.textContent?.trim());
+    expect(footerBtnTexts).toContain('Undo');
+    expect(footerBtnTexts).toContain('Clear');
 
     expect(scrollable?.querySelector('.profile')).toBeNull();
     expect(scrollable?.querySelector('.approach-badge')).toBeNull();
@@ -695,9 +698,17 @@ describe('App Route Planner Drawer & Tabs', () => {
     expect(el.querySelectorAll('.legs-list .leg-card').length).toBe((app as any).legs().length);
     expect(el.querySelector('.wp-list')).toBeNull();
 
-    // Switch to Visual Check Points sub-tab
+    // Switch to Visual Check Points sub-tab (separate from waypoints)
     (subtabBtns[2] as HTMLButtonElement).click();
     fixture.detectChanges();
-    expect(el.querySelectorAll('.wp-list .wp-item').length).toBe((app as any).visualCheckPoints().length);
+    expect(el.querySelectorAll('.vcp-list .wp-item').length).toBe(0);
+
+    // Pinning a check point adds it to visualCheckPoints and VCP list
+    (app as any).togglePlacingCheckPoint();
+    expect((app as any).placingCheckPoint()).toBe(true);
+    (app as any).onCheckPointAdded({ name: 'VCP 1', lat: 32.4, lon: 34.9 });
+    fixture.detectChanges();
+    expect((app as any).placingCheckPoint()).toBe(false);
+    expect(el.querySelectorAll('.vcp-list .wp-item').length).toBe(1);
   });
 });

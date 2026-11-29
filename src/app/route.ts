@@ -14,6 +14,12 @@ export interface Waypoint {
   doghouseRotation?: number;
 }
 
+export interface VisualCheckPoint {
+  name: string;
+  lat: number;
+  lon: number;
+}
+
 /** Israel AIP aerodrome reference points (WGS84), field elevations (ft MSL), and runway true headings. */
 export const AIRPORTS: Waypoint[] = [
   { name: 'LLHZ Herzliya', lat: 32.1794, lon: 34.8344, altFt: 121, runways: [104, 284] },
@@ -51,6 +57,29 @@ export function isAirportWaypoint(wp: Waypoint): boolean {
 }
 
 const KEY = 'c172-route';
+const VCP_KEY = 'c172-vcp';
+
+export function loadVisualCheckPoints(): VisualCheckPoint[] {
+  try {
+    const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(VCP_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw);
+    if (!Array.isArray(arr)) return [];
+    return arr
+      .filter((v) => v && typeof v.name === 'string' && Number.isFinite(Number(v.lat)) && Number.isFinite(Number(v.lon)))
+      .map((v) => ({ name: String(v.name).slice(0, 100), lat: Number(v.lat), lon: Number(v.lon) }));
+  } catch {
+    return [];
+  }
+}
+
+export function saveVisualCheckPoints(vcps: VisualCheckPoint[]): void {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(VCP_KEY, JSON.stringify(vcps));
+  } catch {
+    // Ignore storage quota / access errors
+  }
+}
 
 /** Validates untrusted JSON (file import / localStorage) into waypoints. */
 export function parseRoute(text: string): Waypoint[] {
