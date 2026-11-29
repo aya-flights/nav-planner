@@ -1681,9 +1681,9 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
         })
       );
 
-      // Opposite 10-degree drift line from end waypoint back to midpoint line
+      // Opposite 10-degree drift line from end waypoint back to opposite side of midpoint line
       this.legGuidesLayerGroup.addLayer(
-        L.polyline([ll2, midRightLl], {
+        L.polyline([ll2, midLeftLl], {
           color: driftColor,
           weight: driftWeight,
           dashArray: driftDash,

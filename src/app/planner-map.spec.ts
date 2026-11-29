@@ -576,12 +576,18 @@ describe('PlannerMap', () => {
     expect(guideLines[0].options.weight).toBe(2);
     expect(guideLines[0].options.dashArray).toBe('4, 4');
 
-    // 10-degree drift lines: 2px dashed purple
+    // 10-degree drift lines: 2px dashed purple, connecting to opposite ends of the midpoint line
     expect(guideLines[1].options.color).toBe('#9333ea');
     expect(guideLines[1].options.weight).toBe(2);
     expect(guideLines[1].options.dashArray).toBe('4, 4');
     expect(guideLines[2].options.color).toBe('#9333ea');
     expect(guideLines[2].options.weight).toBe(2);
     expect(guideLines[2].options.dashArray).toBe('4, 4');
+
+    const midPts = guideLines[0].getLatLngs() as L.LatLng[];
+    const drift1End = (guideLines[1].getLatLngs() as L.LatLng[])[1];
+    const drift2End = (guideLines[2].getLatLngs() as L.LatLng[])[1];
+    expect(drift1End.lat).toBeCloseTo(midPts[1].lat, 6);
+    expect(drift2End.lat).toBeCloseTo(midPts[0].lat, 6);
   });
 });
