@@ -158,16 +158,13 @@
 
                     @if (hasActivePlan()) {
                       <div class="plan-action-btns">
-                        <button type="button" class="btn-share-plan" (click)="shareCurrentPlan()" [disabled]="waypoints().length === 0" title="Share current plan with others via link">
-                          Share Plan
-                        </button>
                         @if (readOnly()) {
                           <button type="button" class="primary" (click)="forkPlan()" title="Duplicate to create your own editable copy">
                             Duplicate to Edit
                           </button>
                         } @else {
                           <button type="button" class="primary" [disabled]="waypoints().length < 2" (click)="openSaveModal(false)" title="Save plan to cloud">
-                            {{ activePlan() ? 'Update Cloud Plan' : 'Save Plan' }}
+                            {{ activePlan() ? 'Update Plan' : 'Save Plan' }}
                           </button>
                           @if (activePlan()) {
                             <button type="button" (click)="openSaveModal(true)" title="Save as a new plan copy">
@@ -175,9 +172,6 @@
                             </button>
                           }
                         }
-                        <button type="button" class="btn-remove-plan danger-btn" (click)="removeCurrentPlan()" [disabled]="waypoints().length === 0 && !activePlan()" title="Remove plan from screen and delete from store">
-                          Remove Plan
-                        </button>
                       </div>
                     }
                   </div>

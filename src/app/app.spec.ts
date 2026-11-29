@@ -436,11 +436,14 @@ describe('App Route Planner Drawer & Tabs', () => {
     expect(titles).toContain('Current Plan');
     expect(titles).toContain('User Plans');
 
-    // Check share plan button and remove plan button exist
-    const shareBtn = el.querySelector('.btn-share-plan') as HTMLButtonElement;
-    expect(shareBtn).toBeTruthy();
-    const removeBtn = el.querySelector('.btn-remove-plan') as HTMLButtonElement;
-    expect(removeBtn).toBeTruthy();
+    // Share Plan and Remove Plan buttons should not be in Current Plan section
+    expect(el.querySelector('.plan-action-btns .btn-share-plan')).toBeNull();
+    expect(el.querySelector('.plan-action-btns .btn-remove-plan')).toBeNull();
+
+    // When an activePlan is loaded, primary button label is "Update Plan"
+    (app as any).activePlan.set({ id: 'p1', name: 'Test', ownerUid: 'user123', waypoints: [] });
+    fixture.detectChanges();
+    expect(el.querySelector('.plan-action-btns button.primary')?.textContent?.trim()).toBe('Update Plan');
   });
 
   it('should confirm before loading a plan if current plan has unsaved changes', async () => {
