@@ -5,6 +5,7 @@
 # 2. Settings → Actions → General → Workflow permissions: "Read and write permissions" (or verify Actions are allowed).
 # 3. (Optional) Settings → Secrets and variables → Actions → New repository secret:
 #    - CESIUM_ION_TOKEN: Your Cesium Ion access token (optional, falls back to OpenStreetMap if blank)
+#    - AZURE_MAPS_KEY: Your Azure Maps primary subscription key (for Azure Base Maps & Simulator)
 #    - FIREBASE_API_KEY, FIREBASE_AUTH_DOMAIN, etc. (optional, workflow includes default public config)
 name: Deploy to GitHub Pages
 
@@ -39,6 +40,7 @@ jobs:
       - name: Write environment configuration
         env:
           CESIUM_ION_TOKEN: ${{ secrets.CESIUM_ION_TOKEN }}
+          AZURE_MAPS_KEY: ${{ secrets.AZURE_MAPS_KEY }}
           FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
           FIREBASE_AUTH_DOMAIN: ${{ secrets.FIREBASE_AUTH_DOMAIN }}
           FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
@@ -50,6 +52,7 @@ jobs:
           node -e '
             const env = {
               cesiumToken: process.env.CESIUM_ION_TOKEN || "",
+              azureMapsKey: process.env.AZURE_MAPS_KEY || "",
               apiKey: process.env.FIREBASE_API_KEY || "AIzaSyAlnYbFQoif0WLsbaAQXsNUAMTvZXN2RTg",
               authDomain: process.env.FIREBASE_AUTH_DOMAIN || "aya-flights.firebaseapp.com",
               projectId: process.env.FIREBASE_PROJECT_ID || "aya-flights",
