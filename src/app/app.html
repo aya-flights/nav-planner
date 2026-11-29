@@ -571,6 +571,10 @@
               </div>
 
               <div class="reset-settings-row">
+                <div class="settings-io-actions">
+                  <button type="button" (click)="exportSettings()">Export</button>
+                  <label class="btn" tabindex="0" (keydown.enter)="$any($event.currentTarget).click()">Import<input type="file" accept=".json,application/json" hidden (change)="importSettings($any($event.target))" /></label>
+                </div>
                 <button type="button" (click)="resetSettingsToDefault()">Restore Settings Defaults</button>
               </div>
             </div>

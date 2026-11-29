@@ -17,6 +17,7 @@ import {
   DEFAULT_PLANNER_SETTINGS,
   PlannerSettings,
   loadPlannerSettings,
+  parsePlannerSettings,
   savePlannerSettings,
   DashStyle,
   LayerSettings,
@@ -713,6 +714,30 @@ export class App implements AfterViewInit, OnDestroy {
       this.notify(`Imported ${waypoints.length} waypoints from ${file.name}`);
     } catch (e) {
       this.notify(`Could not import route: ${(e as Error).message}`, 'error');
+    }
+  }
+
+  protected exportSettings() {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(this.plannerSettings(), null, 2)], { type: 'application/json' }));
+    a.download = 'nav-planner-settings.json';
+    a.click();
+    URL.revokeObjectURL(a.href);
+    this.notify('Exported nav-planner-settings.json');
+  }
+
+  protected async importSettings(input: HTMLInputElement) {
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    try {
+      const next = parsePlannerSettings(await file.text());
+      this.plannerSettings.set(next);
+      savePlannerSettings(next);
+      this.mapClickAdd.set(next.mapClickAdd);
+      this.notify(`Imported settings from ${file.name}`);
+    } catch (e) {
+      this.notify(`Could not import settings: ${(e as Error).message}`, 'error');
     }
   }
 

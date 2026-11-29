@@ -75,6 +75,46 @@ export function savePlannerSettings(settings: PlannerSettings): void {
   }
 }
 
+const VALID_DASH_STYLES: ReadonlySet<DashStyle> = new Set(['solid', 'dashed', 'dotted']);
+const VALID_TEXT_WEIGHTS: ReadonlySet<TextWeight> = new Set(['normal', 'semibold', 'bold']);
+
+/** Parse and validate a JSON settings file against known PlannerSettings keys. */
+export function parsePlannerSettings(rawText: string): PlannerSettings {
+  const parsed = JSON.parse(rawText);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Settings file must contain a JSON object.');
+  }
+
+  const next: PlannerSettings = { ...DEFAULT_PLANNER_SETTINGS };
+  const rec = parsed as Record<string, unknown>;
+
+  if (typeof rec['mapClickAdd'] === 'boolean') next.mapClickAdd = rec['mapClickAdd'];
+
+  if (typeof rec['routeLineColor'] === 'string') next.routeLineColor = rec['routeLineColor'];
+  if (VALID_DASH_STYLES.has(rec['routeLineStyle'] as DashStyle)) next.routeLineStyle = rec['routeLineStyle'] as DashStyle;
+  if (typeof rec['routeLineWidth'] === 'number' && Number.isFinite(rec['routeLineWidth'])) next.routeLineWidth = rec['routeLineWidth'];
+  if (typeof rec['legTickIntervalMin'] === 'number' && Number.isFinite(rec['legTickIntervalMin'])) next.legTickIntervalMin = rec['legTickIntervalMin'];
+
+  if (typeof rec['doghouseFrameColor'] === 'string') next.doghouseFrameColor = rec['doghouseFrameColor'];
+  if (VALID_DASH_STYLES.has(rec['doghouseFrameStyle'] as DashStyle)) next.doghouseFrameStyle = rec['doghouseFrameStyle'] as DashStyle;
+  if (typeof rec['doghouseFrameWidth'] === 'number' && Number.isFinite(rec['doghouseFrameWidth'])) next.doghouseFrameWidth = rec['doghouseFrameWidth'];
+  if (typeof rec['doghouseTextSize'] === 'number' && Number.isFinite(rec['doghouseTextSize'])) next.doghouseTextSize = rec['doghouseTextSize'];
+  if (VALID_TEXT_WEIGHTS.has(rec['doghouseFontWeight'] as TextWeight)) next.doghouseFontWeight = rec['doghouseFontWeight'] as TextWeight;
+  if (typeof rec['doghouseOpacity'] === 'number' && Number.isFinite(rec['doghouseOpacity'])) {
+    next.doghouseOpacity = rec['doghouseOpacity'] <= 1 ? Math.round(rec['doghouseOpacity'] * 100) : rec['doghouseOpacity'];
+  }
+
+  if (typeof rec['waypointCircleRadius'] === 'number' && Number.isFinite(rec['waypointCircleRadius'])) next.waypointCircleRadius = rec['waypointCircleRadius'];
+  if (typeof rec['waypointFrameColor'] === 'string') next.waypointFrameColor = rec['waypointFrameColor'];
+  if (typeof rec['waypointTextSize'] === 'number' && Number.isFinite(rec['waypointTextSize'])) next.waypointTextSize = rec['waypointTextSize'];
+  if (VALID_TEXT_WEIGHTS.has(rec['waypointFontWeight'] as TextWeight)) next.waypointFontWeight = rec['waypointFontWeight'] as TextWeight;
+  if (typeof rec['waypointOpacity'] === 'number' && Number.isFinite(rec['waypointOpacity'])) {
+    next.waypointOpacity = rec['waypointOpacity'] <= 1 ? Math.round(rec['waypointOpacity'] * 100) : rec['waypointOpacity'];
+  }
+
+  return next;
+}
+
 // Layer configuration items stored in localStorage
 export interface LayerSettings {
   activeBaseLayer: string;

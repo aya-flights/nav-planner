@@ -314,9 +314,17 @@
 .reset-settings-row {
   margin-top: 4px;
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
-.reset-settings-row button {
+.settings-io-actions {
+  display: flex;
+  gap: 6px;
+}
+.reset-settings-row button,
+.reset-settings-row .btn {
   font-size: 11px;
   background: #242830;
   color: #cbd5e1;

@@ -644,4 +644,28 @@ describe('App Route Planner Drawer & Tabs', () => {
     expect(scrollable?.querySelector('.approach-badge')).toBeNull();
     expect(footer?.querySelector('.profile')).toBeTruthy();
   });
+
+  it('should render Export and Import buttons in Settings tab and import valid JSON settings', async () => {
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance;
+    const el = fixture.nativeElement as HTMLElement;
+
+    (app as any).activeTab.set('settings');
+    fixture.detectChanges();
+
+    const ioActions = el.querySelector('.settings-io-actions');
+    expect(ioActions).toBeTruthy();
+    expect(ioActions?.querySelector('button')?.textContent?.trim()).toBe('Export');
+    expect(ioActions?.querySelector('label.btn')?.textContent?.trim()).toContain('Import');
+
+    const mockFile = {
+      name: 'custom-settings.json',
+      text: async () => JSON.stringify({ legTickIntervalMin: 2.5, waypointCircleRadius: 42 }),
+    } as unknown as File;
+    const mockInput = { files: [mockFile], value: 'custom-settings.json' } as unknown as HTMLInputElement;
+
+    await (app as any).importSettings(mockInput);
+    expect((app as any).plannerSettings().legTickIntervalMin).toBe(2.5);
+    expect((app as any).plannerSettings().waypointCircleRadius).toBe(42);
+  });
 });
