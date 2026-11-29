@@ -153,9 +153,6 @@
                         <button type="button" class="btn-share-plan" (click)="shareCurrentPlan()" [disabled]="waypoints().length === 0" title="Share current plan with others via link">
                           Share Plan
                         </button>
-                        <button type="button" class="new-plan-btn" (click)="openNewPlanModal()" title="Create a new flight plan">
-                          New Plan
-                        </button>
                         @if (readOnly()) {
                           <button type="button" class="primary" (click)="forkPlan()" title="Duplicate to create your own editable copy">
                             Duplicate to Edit

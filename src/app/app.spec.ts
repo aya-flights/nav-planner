@@ -369,6 +369,48 @@ describe('App Route Planner Drawer & Tabs', () => {
 
     expect((app as any).waypoints()[1].dataBoxPos).toEqual({ lat: 32.82, lon: 35.05 });
     expect((app as any).waypoints()[1].dataBoxRotation).toBe(-15);
+
+    // Verify snapshot captures these custom positions and rotations
+    const snapshot = (app as any).takePlanSnapshot();
+    expect(snapshot).toContain('"doghousePos":{"lat":32.5,"lon":34.95}');
+    expect(snapshot).toContain('"doghouseRotation":30');
+    expect(snapshot).toContain('"dataBoxPos":{"lat":32.82,"lon":35.05}');
+    expect(snapshot).toContain('"dataBoxRotation":-15');
+
+    // Verify loading a plan restores them
+    const planToLoad = {
+      id: 'plan-custom-annotations',
+      name: 'Custom Layout Plan',
+      authorName: 'Pilot',
+      ownerUid: 'pilot1',
+      createdAt: '2026-11-29T12:00:00Z',
+      updatedAt: '2026-11-29T12:00:00Z',
+      isPublic: true,
+      speeds: { cruiseKt: 110, climbKt: 75 },
+      wind: { dirDeg: 0, kt: 0 },
+      waypoints: (app as any).waypoints(),
+    };
+    (app as any).applyPlan(planToLoad);
+    expect((app as any).waypoints()[0].doghousePos).toEqual({ lat: 32.5, lon: 34.95 });
+    expect((app as any).waypoints()[0].doghouseRotation).toBe(30);
+    expect((app as any).waypoints()[1].dataBoxPos).toEqual({ lat: 32.82, lon: 35.05 });
+    expect((app as any).waypoints()[1].dataBoxRotation).toBe(-15);
+  });
+
+  it('should only have one New Plan button in the Current Plan header and none in action buttons', () => {
+    (app as any).auth.currentUser.set({ uid: 'pilot1', displayName: 'Test Pilot', email: 'pilot@example.com' });
+    (app as any).currentLocalPlanName.set('Plan 1');
+    (app as any).activeTab.set('plans');
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+    // Current Plan row button exists
+    const headerNewPlan = el.querySelector('.btn-new-plan');
+    expect(headerNewPlan).toBeTruthy();
+
+    // No duplicate button in action buttons
+    const actionNewPlan = el.querySelector('.plan-action-btns .new-plan-btn');
+    expect(actionNewPlan).toBeNull();
   });
 
   it('should handle authenticated state in Plans tab with Current Plan and User Plans', async () => {

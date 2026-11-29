@@ -1399,6 +1399,11 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
 
   private syncAnnotationsFromWaypoints(): void {
     const wps = this.waypoints();
+    this.wpDataBoxPositions.clear();
+    this.wpDataBoxRotations.clear();
+    this.doghousePositions.clear();
+    this.doghouseRotations.clear();
+
     wps.forEach((wp, idx) => {
       const wpKey = `${idx}_${wp.name}`;
       if (wp.dataBoxPos && Number.isFinite(wp.dataBoxPos.lat) && Number.isFinite(wp.dataBoxPos.lon)) {

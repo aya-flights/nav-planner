@@ -30,6 +30,10 @@ rules_version = '2';
 //       - altFt: number (required, 0 to 60000)
 //       - groundFt: number (optional, -2000 to 30000)
 //       - runways: list of numbers (optional, max 20 items)
+//       - dataBoxPos: map of { lat, lon } (optional, lat: -90 to 90, lon: -180 to 180)
+//       - dataBoxRotation: number (optional, -360 to 360)
+//       - doghousePos: map of { lat, lon } (optional, lat: -90 to 90, lon: -180 to 180)
+//       - doghouseRotation: number (optional, -360 to 360)
 //
 // ===============================================================
 
@@ -86,17 +90,33 @@ service cloud.firestore {
         wind.kt is number && wind.kt >= 0 && wind.kt <= 200;
     }
 
+    // Validate coordinates map containing lat and lon
+    function isValidLatLon(pos) {
+      return pos is map &&
+        pos.keys().hasAll(['lat', 'lon']) &&
+        pos.keys().hasOnly(['lat', 'lon']) &&
+        pos.lat is number && pos.lat >= -90 && pos.lat <= 90 &&
+        pos.lon is number && pos.lon >= -180 && pos.lon <= 180;
+    }
+
     // Validate an individual waypoint map
     function isValidWaypoint(wp) {
       return wp is map &&
         wp.keys().hasAll(['name', 'lat', 'lon', 'altFt']) &&
-        wp.keys().hasOnly(['name', 'lat', 'lon', 'altFt', 'groundFt', 'runways']) &&
+        wp.keys().hasOnly([
+          'name', 'lat', 'lon', 'altFt', 'groundFt', 'runways',
+          'dataBoxPos', 'dataBoxRotation', 'doghousePos', 'doghouseRotation'
+        ]) &&
         wp.name is string && wp.name.size() >= 1 && wp.name.size() <= 100 &&
         wp.lat is number && wp.lat >= -90 && wp.lat <= 90 &&
         wp.lon is number && wp.lon >= -180 && wp.lon <= 180 &&
         wp.altFt is number && wp.altFt >= 0 && wp.altFt <= 60000 &&
         (!('groundFt' in wp) || (wp.groundFt is number && wp.groundFt >= -2000 && wp.groundFt <= 30000)) &&
-        (!('runways' in wp) || (wp.runways is list && wp.runways.size() <= 20));
+        (!('runways' in wp) || (wp.runways is list && wp.runways.size() <= 20)) &&
+        (!('dataBoxPos' in wp) || isValidLatLon(wp.dataBoxPos)) &&
+        (!('dataBoxRotation' in wp) || (wp.dataBoxRotation is number && wp.dataBoxRotation >= -360 && wp.dataBoxRotation <= 360)) &&
+        (!('doghousePos' in wp) || isValidLatLon(wp.doghousePos)) &&
+        (!('doghouseRotation' in wp) || (wp.doghouseRotation is number && wp.doghouseRotation >= -360 && wp.doghouseRotation <= 360));
     }
 
     // Validate the waypoints array
