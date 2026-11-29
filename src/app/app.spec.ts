@@ -668,4 +668,36 @@ describe('App Route Planner Drawer & Tabs', () => {
     expect((app as any).plannerSettings().legTickIntervalMin).toBe(2.5);
     expect((app as any).plannerSettings().waypointCircleRadius).toBe(42);
   });
+
+  it('should separate Route tab into Waypoints, Legs, and Visual Check Points sub-tabs', () => {
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance;
+    const el = fixture.nativeElement as HTMLElement;
+
+    (app as any).onTemplateSelected('LLHZ to LLMG');
+    (app as any).createPlanFromCodes();
+    (app as any).activeTab.set('route');
+    fixture.detectChanges();
+
+    const subtabBtns = Array.from(el.querySelectorAll('.route-subtabs .subtab-btn'));
+    expect(subtabBtns.length).toBe(3);
+    expect(subtabBtns[0].textContent).toContain('Waypoints');
+    expect(subtabBtns[1].textContent).toContain('Legs');
+    expect(subtabBtns[2].textContent).toContain('Visual Check Points');
+
+    // Default sub-tab is Waypoints (no leg cards rendered)
+    expect(el.querySelectorAll('.wp-list .wp-item').length).toBe((app as any).waypoints().length);
+    expect(el.querySelectorAll('.legs-list .leg-card').length).toBe(0);
+
+    // Switch to Legs sub-tab
+    (subtabBtns[1] as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(el.querySelectorAll('.legs-list .leg-card').length).toBe((app as any).legs().length);
+    expect(el.querySelector('.wp-list')).toBeNull();
+
+    // Switch to Visual Check Points sub-tab
+    (subtabBtns[2] as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(el.querySelectorAll('.wp-list .wp-item').length).toBe((app as any).visualCheckPoints().length);
+  });
 });

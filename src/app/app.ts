@@ -29,7 +29,7 @@ import {
   buildTrajectory, describeApproach, describeLegs, distanceM, sampleAt,
 } from './flight';
 import {
-  AIRPORTS, CLIMB_RANGE, CRUISE_RANGE, WIND_KT_RANGE, MAG_VAR_RANGE, Waypoint,
+  AIRPORTS, CLIMB_RANGE, CRUISE_RANGE, WIND_KT_RANGE, MAG_VAR_RANGE, Waypoint, isAirportWaypoint,
   loadPlanName, loadRoute, loadSpeeds, loadWind, loadMagVar, savePlanName, setMagVar, parseRouteFile, resolveCodeToWaypoint, saveRoute, setSpeed, setWind,
 } from './route';
 
@@ -109,6 +109,7 @@ export class App implements AfterViewInit, OnDestroy {
   protected readonly wind = signal<Wind>(loadWind(DEFAULT_WIND));
   protected readonly magVar = signal<number>(loadMagVar(DEFAULT_MAG_VAR_DEG));
   protected readonly activeTab = signal<'plans' | 'route' | 'layers' | 'info' | 'settings'>('plans');
+  protected readonly routeSubTab = signal<'waypoints' | 'legs' | 'vcp'>('waypoints');
   protected readonly plannerSettings = signal<PlannerSettings>(loadPlannerSettings());
 
   // Plan & Auth state
@@ -230,6 +231,11 @@ export class App implements AfterViewInit, OnDestroy {
   protected readonly magVarRange = MAG_VAR_RANGE;
   protected readonly trajectory = computed(() => buildTrajectory(this.waypoints(), this.speeds(), this.wind()));
   protected readonly legs = computed(() => describeLegs(this.waypoints(), this.speeds(), this.wind(), this.magVar()));
+  protected readonly visualCheckPoints = computed(() =>
+    this.waypoints()
+      .map((wp, index) => ({ wp, index }))
+      .filter(({ wp }) => !isAirportWaypoint(wp))
+  );
   protected readonly approach = computed(() => describeApproach(this.waypoints(), this.wind()));
   protected readonly duration = computed(() => this.trajectory().at(-1)?.t ?? 0);
   protected readonly totalNm = computed(() => {

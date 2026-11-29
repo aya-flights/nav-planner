@@ -246,6 +246,17 @@
                   } @else {
                     <div class="hint">Viewing shared plan · Simulator fully enabled</div>
                   }
+                  <div class="route-subtabs" role="tablist" aria-label="Route sections">
+                    <button type="button" role="tab" class="subtab-btn" [class.active]="routeSubTab() === 'waypoints'" [attr.aria-selected]="routeSubTab() === 'waypoints'" (click)="routeSubTab.set('waypoints')">
+                      Waypoints ({{ waypoints().length }})
+                    </button>
+                    <button type="button" role="tab" class="subtab-btn" [class.active]="routeSubTab() === 'legs'" [attr.aria-selected]="routeSubTab() === 'legs'" (click)="routeSubTab.set('legs')">
+                      Legs ({{ legs().length }})
+                    </button>
+                    <button type="button" role="tab" class="subtab-btn" [class.active]="routeSubTab() === 'vcp'" [attr.aria-selected]="routeSubTab() === 'vcp'" (click)="routeSubTab.set('vcp')">
+                      Visual Check Points ({{ visualCheckPoints().length }})
+                    </button>
+                  </div>
                 </div>
 
                 <div class="route-scrollable">
@@ -256,30 +267,72 @@
                     </div>
                   }
 
-                  <ol class="wp-list" role="list">
-                    @for (w of waypoints(); track $index; let i = $index) {
-                      <li class="wp-entry">
-                        <div class="wp-item">
-                          <span class="idx">{{ i + 1 }}</span>
-                          <input class="name" [disabled]="readOnly()" maxlength="40" [value]="w.name" (change)="edit(i, 'name', $any($event.target).value)" aria-label="Waypoint {{ i + 1 }} name" />
-                          <input class="alt" [disabled]="readOnly()" type="number" step="100" [value]="w.altFt" (change)="edit(i, 'altFt', $any($event.target).value)" aria-label="Waypoint {{ i + 1 }} altitude (ft MSL)" />
-                          <span class="unit">ft</span>
-                          <button type="button" class="icon-btn" (click)="move(i, -1)" [disabled]="readOnly() || $first" title="Move up" aria-label="Move waypoint {{ i + 1 }} up">↑</button>
-                          <button type="button" class="icon-btn" (click)="move(i, 1)" [disabled]="readOnly() || $last" title="Move down" aria-label="Move waypoint {{ i + 1 }} down">↓</button>
-                          <button type="button" class="icon-btn" (click)="remove(i)" [disabled]="readOnly()" title="Remove" aria-label="Remove waypoint {{ i + 1 }}">✕</button>
-                          @if (isLow(w)) { <span class="warn" title="Less than 1000 ft above terrain">LOW</span> }
-                        </div>
-                        @if (!$last && legs()[i]; as leg) {
-                          <div class="leg-row">
-                            <span class="leg-info">{{ fmtDeg(leg.courseDeg) }}° · {{ leg.distanceNm.toFixed(1) }} NM · {{ fmtShort(leg.eteSec) }}</span>
-                            @if (!readOnly()) {
-                              <button type="button" class="leg-add" (click)="insertBetween(i)" title="Insert midpoint" aria-label="Insert waypoint between {{ i + 1 }} and {{ i + 2 }}">+ WP</button>
-                            }
+                  @if (routeSubTab() === 'waypoints') {
+                    <ol class="wp-list" role="list">
+                      @for (w of waypoints(); track $index; let i = $index) {
+                        <li class="wp-entry">
+                          <div class="wp-item">
+                            <span class="idx">{{ i + 1 }}</span>
+                            <input class="name" [disabled]="readOnly()" maxlength="40" [value]="w.name" (change)="edit(i, 'name', $any($event.target).value)" aria-label="Waypoint {{ i + 1 }} name" />
+                            <input class="alt" [disabled]="readOnly()" type="number" step="100" [value]="w.altFt" (change)="edit(i, 'altFt', $any($event.target).value)" aria-label="Waypoint {{ i + 1 }} altitude (ft MSL)" />
+                            <span class="unit">ft</span>
+                            <button type="button" class="icon-btn" (click)="move(i, -1)" [disabled]="readOnly() || $first" title="Move up" aria-label="Move waypoint {{ i + 1 }} up">↑</button>
+                            <button type="button" class="icon-btn" (click)="move(i, 1)" [disabled]="readOnly() || $last" title="Move down" aria-label="Move waypoint {{ i + 1 }} down">↓</button>
+                            <button type="button" class="icon-btn" (click)="remove(i)" [disabled]="readOnly()" title="Remove" aria-label="Remove waypoint {{ i + 1 }}">✕</button>
+                            @if (isLow(w)) { <span class="warn" title="Less than 1000 ft above terrain">LOW</span> }
                           </div>
+                        </li>
+                      } @empty {
+                        <li class="subtab-empty">No waypoints yet. Click on the map in Map Draw mode to add waypoints.</li>
+                      }
+                    </ol>
+                  } @else if (routeSubTab() === 'legs') {
+                    @if (!legs().length) {
+                      <p class="subtab-empty">Add at least 2 waypoints to view legs.</p>
+                    } @else {
+                      <ol class="legs-list" role="list">
+                        @for (leg of legs(); track $index; let i = $index) {
+                          <li class="leg-card">
+                            <div class="leg-card-header">
+                              <span class="leg-title">{{ i + 1 }}. {{ waypoints()[i]?.name }} → {{ waypoints()[i + 1]?.name }}</span>
+                              @if (!readOnly()) {
+                                <button type="button" class="leg-add" (click)="insertBetween(i)" title="Insert midpoint" aria-label="Insert waypoint between {{ i + 1 }} and {{ i + 2 }}">+ WP</button>
+                              }
+                            </div>
+                            <div class="leg-card-metrics">
+                              <span>{{ fmtDeg(leg.courseDeg) }}°</span>
+                              <span>·</span>
+                              <span>{{ leg.distanceNm.toFixed(1) }} NM</span>
+                              <span>·</span>
+                              <span>{{ fmtShort(leg.eteSec) }}</span>
+                            </div>
+                          </li>
                         }
-                      </li>
+                      </ol>
                     }
-                  </ol>
+                  } @else {
+                    @if (!visualCheckPoints().length) {
+                      <p class="subtab-empty">No visual check points in this route yet. Add intermediate waypoints between airfields on the map.</p>
+                    } @else {
+                      <ol class="wp-list" role="list">
+                        @for (item of visualCheckPoints(); track item.index) {
+                          <li class="wp-entry">
+                            <div class="wp-item">
+                              <span class="idx">{{ item.index + 1 }}</span>
+                              <input class="name" [disabled]="readOnly()" maxlength="40" [value]="item.wp.name" (change)="edit(item.index, 'name', $any($event.target).value)" aria-label="Visual checkpoint {{ item.index + 1 }} name" />
+                              <input class="alt" [disabled]="readOnly()" type="number" step="100" [value]="item.wp.altFt" (change)="edit(item.index, 'altFt', $any($event.target).value)" aria-label="Visual checkpoint {{ item.index + 1 }} altitude (ft MSL)" />
+                              <span class="unit">ft</span>
+                              <button type="button" class="icon-btn" (click)="move(item.index, -1)" [disabled]="readOnly() || item.index === 0" title="Move up" aria-label="Move visual checkpoint {{ item.index + 1 }} up">↑</button>
+                              <button type="button" class="icon-btn" (click)="move(item.index, 1)" [disabled]="readOnly() || item.index === waypoints().length - 1" title="Move down" aria-label="Move visual checkpoint {{ item.index + 1 }} down">↓</button>
+                              <button type="button" class="icon-btn" (click)="remove(item.index)" [disabled]="readOnly()" title="Remove" aria-label="Remove visual checkpoint {{ item.index + 1 }}">✕</button>
+                              @if (isLow(item.wp)) { <span class="warn" title="Less than 1000 ft above terrain">LOW</span> }
+                            </div>
+                            <div class="vcp-coords">{{ item.wp.lat.toFixed(4) }}°, {{ item.wp.lon.toFixed(4) }}°</div>
+                          </li>
+                        }
+                      </ol>
+                    }
+                  }
                 </div>
 
                 <!-- Pinned Route Footer -->
