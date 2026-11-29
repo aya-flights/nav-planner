@@ -48,14 +48,21 @@ describe('buildTrajectory', () => {
 });
 
 describe('describeLegs & describeApproach', () => {
-  it('computes leg course, distance, and wind-adjusted ETE', () => {
+  it('computes leg course, distance, and wind-adjusted ETE including magnetic variation', () => {
     const a = { name: 'A', lat: 32.0, lon: 34.8, altFt: 1000 };
     const b = { name: 'B', lat: 32.5, lon: 34.8, altFt: 1000 };
+    // Default magVar is 5 (local Israel variation): True North 360° - 5 = 355° Magnetic
     const [calm] = describeLegs([a, b], { cruiseKt: 100, climbKt: 74 }, { dirDeg: 0, kt: 0 });
     const [headwind] = describeLegs([a, b], { cruiseKt: 100, climbKt: 74 }, { dirDeg: 0, kt: 20 });
-    expect(calm.courseDeg).toBe(360);
+    expect(calm.trueCourseDeg).toBe(360);
+    expect(calm.courseDeg).toBe(355);
+    expect(calm.magneticHeadingDeg).toBe(355);
     expect(calm.distanceNm).toBeCloseTo(30, 0);
     expect(headwind.eteSec).toBeGreaterThan(calm.eteSec);
+
+    // Custom magVar 0 gives 360
+    const [calmZeroMag] = describeLegs([a, b], { cruiseKt: 100, climbKt: 74 }, { dirDeg: 0, kt: 0 }, 0);
+    expect(calmZeroMag.courseDeg).toBe(360);
   });
 
   it('describes favored runway and FAF altitude for airport destinations', () => {

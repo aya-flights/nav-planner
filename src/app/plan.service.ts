@@ -1,0 +1,154 @@
+import { Injectable } from '@angular/core';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  setDoc,
+  updateDoc,
+  where,
+  Timestamp,
+} from 'firebase/firestore';
+import { db } from './firebase';
+import { NavigationPlan } from './plan.model';
+import { Waypoint } from './route';
+
+function cleanWaypoint(w: Waypoint): any {
+  const wp: any = {
+    name: String(w.name || 'WP').slice(0, 100),
+    lat: Number(w.lat),
+    lon: Number(w.lon),
+    altFt: Math.round(Number(w.altFt)),
+  };
+  if (w.groundFt !== undefined && Number.isFinite(w.groundFt)) {
+    wp.groundFt = Math.round(w.groundFt);
+  }
+  if (Array.isArray(w.runways) && w.runways.length > 0) {
+    wp.runways = w.runways.map(Number).filter((r) => Number.isFinite(r));
+  }
+  if (w.dataBoxPos && Number.isFinite(w.dataBoxPos.lat) && Number.isFinite(w.dataBoxPos.lon)) {
+    wp.dataBoxPos = {
+      lat: Number(w.dataBoxPos.lat.toFixed(6)),
+      lon: Number(w.dataBoxPos.lon.toFixed(6)),
+    };
+  }
+  if (w.dataBoxRotation !== undefined && Number.isFinite(w.dataBoxRotation)) {
+    wp.dataBoxRotation = Math.round(w.dataBoxRotation);
+  }
+  if (w.doghousePos && Number.isFinite(w.doghousePos.lat) && Number.isFinite(w.doghousePos.lon)) {
+    wp.doghousePos = {
+      lat: Number(w.doghousePos.lat.toFixed(6)),
+      lon: Number(w.doghousePos.lon.toFixed(6)),
+    };
+  }
+  if (w.doghouseRotation !== undefined && Number.isFinite(w.doghouseRotation)) {
+    wp.doghouseRotation = Math.round(w.doghouseRotation);
+  }
+  return wp;
+}
+
+function cleanPlanData(plan: Partial<NavigationPlan>): any {
+  const data: any = {
+    name: String(plan.name || 'Untitled Plan').slice(0, 100),
+    authorName: String(plan.authorName || 'Pilot').slice(0, 100),
+    ownerUid: String(plan.ownerUid),
+    isPublic: plan.isPublic !== undefined ? Boolean(plan.isPublic) : true,
+    speeds: {
+      cruiseKt: Number(plan.speeds?.cruiseKt ?? 110),
+      climbKt: Number(plan.speeds?.climbKt ?? 75),
+    },
+    wind: {
+      dirDeg: Number(plan.wind?.dirDeg ?? 0),
+      kt: Number(plan.wind?.kt ?? 0),
+    },
+    waypoints: (plan.waypoints || []).map(cleanWaypoint),
+  };
+  if (plan.description) {
+    data.description = String(plan.description).slice(0, 500);
+  }
+  if (plan.authorEmail) {
+    data.authorEmail = String(plan.authorEmail).slice(0, 100);
+  }
+  return data;
+}
+
+function toIsoString(val: any): string {
+  if (!val) return new Date().toISOString();
+  if (typeof val.toDate === 'function') {
+    return val.toDate().toISOString();
+  }
+  if (val instanceof Date) {
+    return val.toISOString();
+  }
+  return String(val);
+}
+
+@Injectable({
+  providedIn: 'root',
+})
+export class PlanService {
+  private readonly plansCollection = collection(db, 'plans');
+
+  async getPlan(id: string): Promise<NavigationPlan | null> {
+    const ref = doc(db, 'plans', id);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      return null;
+    }
+    const data = snap.data();
+    return {
+      id: snap.id,
+      ...data,
+      createdAt: toIsoString(data['createdAt']),
+      updatedAt: toIsoString(data['updatedAt']),
+    } as NavigationPlan;
+  }
+
+  async createPlan(plan: Omit<NavigationPlan, 'id' | 'createdAt' | 'updatedAt'>): Promise<string> {
+    const docRef = doc(this.plansCollection);
+    const now = Timestamp.now();
+    const clean = cleanPlanData(plan);
+    const data = {
+      ...clean,
+      createdAt: now,
+      updatedAt: now,
+    };
+    await setDoc(docRef, data);
+    return docRef.id;
+  }
+
+  async updatePlan(id: string, updates: Partial<NavigationPlan>): Promise<void> {
+    const ref = doc(db, 'plans', id);
+    const clean = cleanPlanData(updates);
+    // ownerUid and createdAt are strictly immutable per firestore.rules
+    delete clean.ownerUid;
+    delete clean.createdAt;
+    clean.updatedAt = Timestamp.now();
+    await updateDoc(ref, clean);
+  }
+
+  async listUserPlans(ownerUid: string): Promise<NavigationPlan[]> {
+    const q = query(this.plansCollection, where('ownerUid', '==', ownerUid));
+    const snap = await getDocs(q);
+    const plans: NavigationPlan[] = [];
+    snap.forEach((d) => {
+      const data = d.data();
+      plans.push({
+        id: d.id,
+        ...data,
+        createdAt: toIsoString(data['createdAt']),
+        updatedAt: toIsoString(data['updatedAt']),
+      } as NavigationPlan);
+    });
+    // In-memory sort by updatedAt descending so no composite index is strictly required
+    plans.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+    return plans;
+  }
+
+  async deletePlan(id: string): Promise<void> {
+    const ref = doc(db, 'plans', id);
+    await deleteDoc(ref);
+  }
+}

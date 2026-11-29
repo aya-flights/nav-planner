@@ -1,4 +1,5 @@
 import type { Speeds, Wind } from './flight';
+import { ISRAEL_CVFR_POINTS } from './cvfr-points';
 
 export interface Waypoint {
   name: string;
@@ -7,6 +8,10 @@ export interface Waypoint {
   altFt: number; // MSL
   groundFt?: number; // terrain under a clicked waypoint, for the low-altitude warning
   runways?: number[]; // true runway headings (deg) for final approach alignment
+  dataBoxPos?: { lat: number; lon: number };
+  dataBoxRotation?: number;
+  doghousePos?: { lat: number; lon: number };
+  doghouseRotation?: number;
 }
 
 /** Israel AIP aerodrome reference points (WGS84), field elevations (ft MSL), and runway true headings. */
@@ -41,11 +46,24 @@ export function parseRoute(text: string): Waypoint[] {
     const runways = Array.isArray(w?.runways)
       ? w.runways.map(Number).filter((h: number) => Number.isFinite(h) && h >= 0 && h <= 360)
       : undefined;
+    const parsePos = (pos: any) => {
+      if (!pos || typeof pos !== 'object') return undefined;
+      const pLat = Number(pos.lat), pLon = Number(pos.lon ?? pos.lng);
+      return Number.isFinite(pLat) && Number.isFinite(pLon) ? { lat: pLat, lon: pLon } : undefined;
+    };
+    const parseRot = (r: any) => {
+      const rot = Number(r);
+      return Number.isFinite(rot) ? rot : undefined;
+    };
     return {
       name: String(w.name ?? `WP${i + 1}`).slice(0, 40),
       lat, lon, altFt,
       groundFt: Number.isFinite(groundFt) ? groundFt : undefined,
       runways: runways?.length ? runways : undefined,
+      dataBoxPos: parsePos(w.dataBoxPos),
+      dataBoxRotation: parseRot(w.dataBoxRotation),
+      doghousePos: parsePos(w.doghousePos),
+      doghouseRotation: parseRot(w.doghouseRotation),
     };
   });
 }
@@ -81,10 +99,62 @@ export function parseRouteFile(text: string): { waypoints: Waypoint[]; cruiseKt?
 export function loadRoute(): Waypoint[] {
   try {
     const s = localStorage.getItem(KEY);
-    return s ? parseRoute(s) : DEFAULT_ROUTE;
+    return s ? parseRoute(s) : [];
   } catch {
-    return DEFAULT_ROUTE;
+    return [];
   }
+}
+
+/**
+ * Resolves an ICAO airfield/airport code or CVFR reporting point name/id into a Waypoint.
+ */
+export function resolveCodeToWaypoint(rawCode: string): Waypoint | null {
+  const code = rawCode.trim();
+  if (!code) return null;
+  const upper = code.toUpperCase();
+
+  // 1. Check AIRPORTS (ICAO prefix, full name, or city name)
+  const airport = AIRPORTS.find((a) => {
+    const icao = a.name.split(' ')[0].toUpperCase();
+    const city = a.name.split(' ').slice(1).join(' ').toUpperCase();
+    return icao === upper || a.name.toUpperCase() === upper || (city && city === upper);
+  });
+  if (airport) {
+    return {
+      name: airport.name,
+      lat: airport.lat,
+      lon: airport.lon,
+      altFt: airport.altFt,
+      runways: airport.runways,
+    };
+  }
+
+  // 2. Check ISRAEL_CVFR_POINTS (by id e.g. 'HADRA', Hebrew name, or description)
+  const cvfr = ISRAEL_CVFR_POINTS.find((p) => {
+    return (
+      p.id.toUpperCase() === upper ||
+      p.name === code ||
+      p.name.toUpperCase() === upper ||
+      (p.description && p.description.toUpperCase() === upper)
+    );
+  });
+  if (cvfr) {
+    let altFt = 1500;
+    if (cvfr.alt && cvfr.alt.length > 0 && Number.isFinite(cvfr.alt[0]) && cvfr.alt[0] > 0) {
+      altFt = cvfr.alt[0];
+    } else if (cvfr.altLimits) {
+      const match = cvfr.altLimits.match(/\d+/);
+      if (match) altFt = Number(match[0]);
+    }
+    return {
+      name: cvfr.id,
+      lat: cvfr.lat,
+      lon: cvfr.lon,
+      altFt,
+    };
+  }
+
+  return null;
 }
 
 export const saveRoute = (wps: Waypoint[]) => localStorage.setItem(KEY, JSON.stringify(wps));
@@ -132,5 +202,33 @@ export function setWind(current: Wind, key: keyof Wind, value: string): Wind {
     ? { ...current, dirDeg: value !== '' && Number.isFinite(n) ? ((Math.round(n) % 360) + 360) % 360 : current.dirDeg }
     : { ...current, kt: clampKt(value, WIND_KT_RANGE, current.kt) };
   localStorage.setItem(WIND_KEY, JSON.stringify(next));
+  return next;
+}
+
+const MAG_VAR_KEY = 'c172-mag-var';
+export const MAG_VAR_RANGE = [-180, 180] as const;
+
+export function loadMagVar(defaults: number): number {
+  try {
+    const raw = localStorage.getItem(MAG_VAR_KEY);
+    if (raw === null || raw === undefined) return defaults;
+    if (raw === '-5') {
+      // Migrate old -5 default to new default (5)
+      localStorage.setItem(MAG_VAR_KEY, String(defaults));
+      return defaults;
+    }
+    const v = Number(raw);
+    return Number.isFinite(v) ? Math.max(MAG_VAR_RANGE[0], Math.min(MAG_VAR_RANGE[1], v)) : defaults;
+  } catch {
+    return defaults;
+  }
+}
+
+export function setMagVar(value: string | number, fallback: number): number {
+  const n = typeof value === 'number' ? value : Number(value);
+  const next = Number.isFinite(n) ? Math.max(MAG_VAR_RANGE[0], Math.min(MAG_VAR_RANGE[1], Math.round(n * 10) / 10)) : fallback;
+  try {
+    localStorage.setItem(MAG_VAR_KEY, String(next));
+  } catch {}
   return next;
 }

@@ -23,6 +23,7 @@ export interface Speeds { cruiseKt: number; climbKt: number; }
 export const DEFAULT_SPEEDS: Speeds = { cruiseKt: 90, climbKt: 74 };
 export interface Wind { dirDeg: number; kt: number; }
 export const DEFAULT_WIND: Wind = { dirDeg: 0, kt: 0 };
+export const DEFAULT_MAG_VAR_DEG = 5;
 const MAX_DESCENT_KT = 90;
 const CLIMB_FPM = 700, DESC_FPM = 500, MAX_BANK = 20, ROLL_RATE = 10, ACCEL = 1.5, VS_RATE = 200;
 const GLIDE_ANGLE_RAD = 3 * D;
@@ -94,6 +95,8 @@ function pickRunway(runways: number[], inboundBearing: number, wind: Wind): numb
 export interface LegSummary {
   distanceNm: number;
   courseDeg: number;
+  trueCourseDeg?: number;
+  magneticHeadingDeg?: number;
   eteSec: number;
 }
 
@@ -128,21 +131,27 @@ export function describeApproach(wps: Waypoint[], wind: Wind = DEFAULT_WIND): Ap
   };
 }
 
-/** Computes per-leg distance (NM), true course (deg), and wind-adjusted ETE (s). */
+/** Computes per-leg distance (NM), magnetic heading/course (deg) with magVar applied, and wind-adjusted ETE (s). */
 export function describeLegs(
   wps: Waypoint[],
   { cruiseKt, climbKt }: Speeds = DEFAULT_SPEEDS,
   wind: Wind = DEFAULT_WIND,
+  magVarDeg: number = DEFAULT_MAG_VAR_DEG,
 ): LegSummary[] {
   return wps.slice(1).map((wp, i) => {
     const prev = wps[i];
     const distM = distanceM(prev.lat, prev.lon, wp.lat, wp.lon);
-    const courseDeg = bearing(prev.lat, prev.lon, wp.lat, wp.lon);
+    const trueCourse = bearing(prev.lat, prev.lon, wp.lat, wp.lon);
     const kias = wp.altFt - prev.altFt > 100 ? climbKt : cruiseKt;
-    const { gsMps } = groundVelocity(kias, crabHeading(courseDeg, kias, wind), wind);
+    const { gsMps } = groundVelocity(kias, crabHeading(trueCourse, kias, wind), wind);
+    // Magnetic course/heading: CH = TC - MagVar (e.g. TC 360 - (-5) = 005)
+    const magCourse = (trueCourse - magVarDeg + 360) % 360;
+    const finalCourse = Math.round(magCourse) % 360 || 360;
     return {
       distanceNm: distM / 1852,
-      courseDeg: Math.round(courseDeg) % 360 || 360,
+      courseDeg: finalCourse,
+      trueCourseDeg: Math.round(trueCourse) % 360 || 360,
+      magneticHeadingDeg: finalCourse,
       eteSec: distM / gsMps,
     };
   });

@@ -1,0 +1,345 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { App } from './app';
+
+describe('App Route Planner Drawer & Tabs', () => {
+  let fixture: ComponentFixture<App>;
+  let app: App;
+
+  beforeEach(async () => {
+    // In headless test environment, Cesium Viewer fails without WebGL.
+    // Stub ngAfterViewInit so we can test DOM templates, drawer, and tab logic cleanly.
+    vi.spyOn(App.prototype, 'ngAfterViewInit').mockImplementation(() => {});
+
+    await TestBed.configureTestingModule({
+      imports: [App],
+    }).compileComponents();
+
+    fixture = TestBed.createComponent(App);
+    app = fixture.componentInstance;
+    fixture.detectChanges();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('should render the collapsible drawer on the left with Plans, Route, Layers, Info, Settings tabs', () => {
+    const el: HTMLElement = fixture.nativeElement;
+    const drawer = el.querySelector('.drawer');
+    expect(drawer).toBeTruthy();
+
+    const tabs = el.querySelectorAll('.drawer-tabs .tab-btn');
+    expect(tabs.length).toBe(5);
+    expect(tabs[0].textContent?.trim()).toBe('Plans');
+    expect(tabs[1].textContent?.trim()).toBe('Route');
+    expect(tabs[2].textContent?.trim()).toBe('Layers');
+    expect(tabs[3].textContent?.trim()).toBe('Info');
+    expect(tabs[4].textContent?.trim()).toBe('Settings');
+  });
+
+  it('should switch between tabs and display corresponding contents', () => {
+    const el: HTMLElement = fixture.nativeElement;
+
+    // Default tab is Plans
+    expect(el.querySelector('.wp-list')).toBeNull();
+    const plansGroupTitles = Array.from(el.querySelectorAll('.group-title')).map(e => e.textContent?.trim());
+    expect(plansGroupTitles).toContain('Pilot Account');
+    expect(plansGroupTitles).toContain('Current Plan');
+
+    // Switch to Route tab
+    (app as any).activeTab.set('route');
+    fixture.detectChanges();
+    expect(el.querySelector('.wp-list')).toBeTruthy();
+
+    // Switch to Layers tab
+    (app as any).activeTab.set('layers');
+    fixture.detectChanges();
+    expect(el.querySelector('.wp-list')).toBeNull();
+    const groupTitles = Array.from(el.querySelectorAll('.group-title')).map(e => e.textContent?.trim());
+    expect(groupTitles).toContain('Base Maps');
+    expect(groupTitles).toContain('Overlays');
+
+    // Switch to Info tab
+    (app as any).activeTab.set('info');
+    fixture.detectChanges();
+    const infoDescriptors = Array.from(el.querySelectorAll('.descriptor-label')).map(e => e.textContent?.trim());
+    expect(infoDescriptors).toContain('Speed');
+    expect(infoDescriptors).toContain('Wind');
+    expect(infoDescriptors).toContain('Mag Var');
+
+    const infoSubLabels = Array.from(el.querySelectorAll('.sub-label')).map(e => e.textContent?.trim());
+    expect(infoSubLabels).toContain('Cruise');
+    expect(infoSubLabels).toContain('Climb');
+    expect(infoSubLabels).toContain('Dir');
+    expect(infoSubLabels).toContain('Speed');
+    expect(infoSubLabels).toContain('Variation');
+
+    expect(el.querySelector('#info-cruise')).toBeTruthy();
+    expect(el.querySelector('#info-climb')).toBeTruthy();
+    expect(el.querySelector('#info-wind-dir')).toBeTruthy();
+    expect(el.querySelector('#info-wind-kt')).toBeTruthy();
+    expect(el.querySelector('#info-mag-var')).toBeTruthy();
+    expect((app as any).magVar()).toBe(5);
+
+    // Switch to Settings tab
+    (app as any).activeTab.set('settings');
+    fixture.detectChanges();
+    const settingsGroupTitles = Array.from(el.querySelectorAll('.group-title')).map(e => e.textContent?.trim());
+    expect(settingsGroupTitles).toEqual(['General', 'Leg', 'Leg Info', 'Waypoint']);
+
+    // Check descriptors
+    const descriptors = Array.from(el.querySelectorAll('.descriptor-label')).map(e => e.textContent?.trim());
+    expect(descriptors).toContain('Leg');
+    expect(descriptors).toContain('Leg Info');
+    expect(descriptors).toContain('Leg connector');
+
+    // Check compact single-row controls exist for each descriptor row
+    const compactRows = el.querySelectorAll('.compact-line-row');
+    expect(compactRows.length).toBe(3); // Leg, Leg Info, Leg connector
+
+    compactRows.forEach(row => {
+      expect(row.querySelector('input[type="color"]')).toBeTruthy();
+      const styleSelect = row.querySelector('select.style-select') as HTMLSelectElement | null;
+      expect(styleSelect).toBeTruthy();
+      const optionTexts = Array.from(styleSelect!.options).map(opt => opt.textContent?.trim());
+      expect(optionTexts).toEqual(['━━━━━━', '– – – –', '• • • •']);
+      expect(row.querySelector('.width-input-group input[type="number"]')).toBeTruthy();
+    });
+
+    const settingsLabels = Array.from(el.querySelectorAll('label')).map(e => e.textContent?.trim());
+    expect(settingsLabels).toContain('Text size');
+    expect(settingsLabels).toContain('Frame color');
+    expect(settingsLabels).toContain('Data Box text size');
+    expect(settingsLabels).toContain('Opacity');
+
+    // Verify opacity controls are in percentage (0-100) with '%' unit label
+    const doghouseOpacityInput = el.querySelector('#cfg-doghouse-opacity') as HTMLInputElement;
+    expect(doghouseOpacityInput).toBeTruthy();
+    expect(doghouseOpacityInput.getAttribute('min')).toBe('0');
+    expect(doghouseOpacityInput.getAttribute('max')).toBe('100');
+    expect(doghouseOpacityInput.parentElement?.querySelector('.unit')?.textContent?.trim()).toBe('%');
+
+    const wpOpacityInput = el.querySelector('#cfg-wp-opacity') as HTMLInputElement;
+    expect(wpOpacityInput).toBeTruthy();
+    expect(wpOpacityInput.getAttribute('min')).toBe('0');
+    expect(wpOpacityInput.getAttribute('max')).toBe('100');
+    expect(wpOpacityInput.parentElement?.querySelector('.unit')?.textContent?.trim()).toBe('%');
+  });
+
+  it('should display updated base map names and Waypoint Data Box overlay in Layers tab', () => {
+    (app as any).activeTab.set('layers');
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+    const radioLabels = Array.from(el.querySelectorAll('.radio-label span')).map(e => e.textContent?.trim());
+    expect(radioLabels).toEqual([
+      'Google Terrain',
+      'Google Satellite',
+      'Google Hybrid',
+      'Google Maps',
+      'OpenStreetMap'
+    ]);
+
+    // Default for Israel CVFR Routes should be false
+    expect((app as any).showIsraelCvfrRoutes()).toBe(false);
+
+    // Default for Waypoint Data Box should be true
+    expect((app as any).showWaypointDataBoxes()).toBe(true);
+
+    // Overlays checkboxes
+    const checkLabels = Array.from(el.querySelectorAll('.check-label span')).map(e => e.textContent?.trim());
+    expect(checkLabels).toContain('Israel CVFR Points');
+    expect(checkLabels).toContain('Israel CVFR Routes');
+    expect(checkLabels).toContain('Navigation Doghouses');
+    expect(checkLabels).toContain('Waypoint Data Box');
+  });
+
+  it('should persist layer selection and overlays in localStorage', () => {
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem');
+
+    (app as any).setBaseLayer('Google Satellite');
+    expect(setItemSpy).toHaveBeenCalledWith(
+      'c172_layers',
+      expect.stringContaining('"activeBaseLayer":"Google Satellite"')
+    );
+    expect(localStorage.getItem('c172_layers')).toContain('"activeBaseLayer":"Google Satellite"');
+
+    (app as any).setOverlayLayer('showIsraelCvfrRoutes', true);
+    expect(setItemSpy).toHaveBeenCalledWith(
+      'c172_layers',
+      expect.stringContaining('"showIsraelCvfrRoutes":true')
+    );
+    expect(localStorage.getItem('c172_layers')).toContain('"showIsraelCvfrRoutes":true');
+
+    (app as any).setOverlayLayer('showWaypointDataBoxes', false);
+    expect(setItemSpy).toHaveBeenCalledWith(
+      'c172_layers',
+      expect.stringContaining('"showWaypointDataBoxes":false')
+    );
+    expect(localStorage.getItem('c172_layers')).toContain('"showWaypointDataBoxes":false');
+  });
+
+  it('should have aligned Speed, Wind, and Mag Var rows with matching sub-labels and units in Info tab', () => {
+    (app as any).activeTab.set('info');
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+    const compactRows = el.querySelectorAll('.config-row.compact-line-row');
+    expect(compactRows.length).toBe(3);
+
+    // Speed row
+    const speedRow = compactRows[0];
+    expect(speedRow.querySelector('.descriptor-label')?.textContent?.trim()).toBe('Speed');
+    const speedSubLabels = Array.from(speedRow.querySelectorAll('.sub-label')).map(e => e.textContent?.trim());
+    expect(speedSubLabels).toEqual(['Cruise', 'Climb']);
+    const speedUnits = Array.from(speedRow.querySelectorAll('.unit')).map(e => e.textContent?.trim());
+    expect(speedUnits).toEqual(['kt', 'kt']);
+
+    // Wind row
+    const windRow = compactRows[1];
+    expect(windRow.querySelector('.descriptor-label')?.textContent?.trim()).toBe('Wind');
+    const windSubLabels = Array.from(windRow.querySelectorAll('.sub-label')).map(e => e.textContent?.trim());
+    expect(windSubLabels).toEqual(['Dir', 'Speed']);
+    const windUnits = Array.from(windRow.querySelectorAll('.unit')).map(e => e.textContent?.trim());
+    expect(windUnits).toEqual(['°', 'kt']);
+
+    // Mag Var row
+    const magVarRow = compactRows[2];
+    expect(magVarRow.querySelector('.descriptor-label')?.textContent?.trim()).toBe('Mag Var');
+    const magVarSubLabels = Array.from(magVarRow.querySelectorAll('.sub-label')).map(e => e.textContent?.trim());
+    expect(magVarSubLabels).toEqual(['Variation']);
+    const magVarUnits = Array.from(magVarRow.querySelectorAll('.unit')).map(e => e.textContent?.trim());
+    expect(magVarUnits).toEqual(['°']);
+    const magVarInput = magVarRow.querySelector('input') as HTMLInputElement;
+    expect(magVarInput.value).toBe('5');
+  });
+
+  it('should have configurable waypoint circle radius (default 30px) in Settings tab', () => {
+    (app as any).activeTab.set('settings');
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+    const radiusInput = el.querySelector('#cfg-wp-radius') as HTMLInputElement;
+    expect(radiusInput).toBeTruthy();
+    expect(radiusInput.value).toBe('30');
+    expect(radiusInput.parentElement?.querySelector('.unit')?.textContent?.trim()).toBe('px');
+  });
+
+  it('should enforce read-only review mode and unlock upon forking', () => {
+    (app as any).waypoints.set([
+      { name: 'LLHZ', lat: 32.18, lon: 34.83, altFt: 800 },
+      { name: 'LLHA', lat: 32.81, lon: 35.04, altFt: 1000 },
+    ]);
+    (app as any).readOnly.set(true);
+    (app as any).activeTab.set('route');
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+    // Check read-only banner exists
+    const banner = el.querySelector('.read-only-banner');
+    expect(banner).toBeTruthy();
+    expect(banner?.textContent).toContain('READ ONLY');
+    expect(banner?.textContent).toContain('Duplicate to Edit');
+
+    // Waypoint inputs should be disabled
+    const firstWpName = el.querySelector('.wp-item input.name') as HTMLInputElement | null;
+    expect(firstWpName?.disabled).toBe(true);
+    const firstWpAlt = el.querySelector('.wp-item input.alt') as HTMLInputElement | null;
+    expect(firstWpAlt?.disabled).toBe(true);
+
+    // Fly route button must NOT be disabled (simulation allowed in review mode)
+    const flyBtn = el.querySelector('.row button.primary') as HTMLButtonElement | null;
+    expect(flyBtn?.disabled).toBe(false);
+
+    // Call forkPlan() to unlock for local editing
+    (app as any).forkPlan();
+    fixture.detectChanges();
+
+    expect((app as any).readOnly()).toBe(false);
+    expect(el.querySelector('.read-only-banner')).toBeNull();
+    expect(firstWpName?.disabled).toBe(false);
+  });
+
+  it('should not contain airport dropdown or Default button in Route tab', () => {
+    (app as any).activeTab.set('route');
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('select[aria-label="Add airport"]')).toBeNull();
+    const buttons = Array.from(el.querySelectorAll('button')).map(b => b.textContent?.trim());
+    expect(buttons).not.toContain('Default');
+  });
+
+  it('should open New Plan modal and create plan from ICAO and CVFR codes', () => {
+    const el: HTMLElement = fixture.nativeElement;
+    (app as any).activeTab.set('plans');
+    fixture.detectChanges();
+
+    // Verify New Plan button exists in Plans tab
+    const newPlanBtn = el.querySelector('.btn-new-plan') as HTMLButtonElement;
+    expect(newPlanBtn).toBeTruthy();
+
+    // Mock HTMLDialogElement methods
+    const dlg = (app as any).newPlanDialog()?.nativeElement;
+    if (dlg) {
+      dlg.showModal = vi.fn();
+      dlg.close = vi.fn();
+    }
+
+    // Open New Plan modal
+    (app as any).openNewPlanModal();
+    expect((app as any).newPlanNameInput()).toBe('Plan 1');
+    expect((app as any).newPlanCodesInput()).toBe('');
+    expect((app as any).newPlanError()).toBeNull();
+    if (dlg) expect(dlg.showModal).toHaveBeenCalled();
+
+    // Test with invalid code
+    (app as any).newPlanCodesInput.set('LLHZ UNKNOWN_XYZ');
+    (app as any).createPlanFromCodes();
+    expect((app as any).newPlanError()).toContain('Unrecognized code(s): UNKNOWN_XYZ');
+
+    // Test with valid codes: LLHZ (airport), HADRA (reporting point), LLHA (airport)
+    (app as any).newPlanNameInput.set('Coastal Flight');
+    (app as any).newPlanCodesInput.set('LLHZ HADRA LLHA');
+    (app as any).createPlanFromCodes();
+
+    expect((app as any).newPlanError()).toBeNull();
+    expect((app as any).currentLocalPlanName()).toBe('Coastal Flight');
+    expect((app as any).activeTab()).toBe('route');
+    expect((app as any).waypoints().length).toBe(3);
+    expect((app as any).waypoints()[0].name).toBe('LLHZ Herzliya');
+    expect((app as any).waypoints()[1].name).toBe('HADRA');
+    expect((app as any).waypoints()[2].name).toBe('LLHA Haifa');
+    if (dlg) expect(dlg.close).toHaveBeenCalled();
+  });
+
+  it('should save and update doghouse and waypoint databox annotations', () => {
+    const wps = [
+      { name: 'LLHZ', lat: 32.18, lon: 34.83, altFt: 800 },
+      { name: 'LLHA', lat: 32.81, lon: 35.04, altFt: 1000 },
+    ];
+    (app as any).waypoints.set(wps);
+
+    // Change doghouse position and rotation
+    (app as any).onDoghouseChanged({
+      legIndex: 0,
+      lat: 32.5,
+      lon: 34.95,
+      rotation: 30,
+    });
+
+    expect((app as any).waypoints()[0].doghousePos).toEqual({ lat: 32.5, lon: 34.95 });
+    expect((app as any).waypoints()[0].doghouseRotation).toBe(30);
+
+    // Change databox position and rotation
+    (app as any).onWpDataBoxChanged({
+      wpIndex: 1,
+      lat: 32.82,
+      lon: 35.05,
+      rotation: -15,
+    });
+
+    expect((app as any).waypoints()[1].dataBoxPos).toEqual({ lat: 32.82, lon: 35.05 });
+    expect((app as any).waypoints()[1].dataBoxRotation).toBe(-15);
+  });
+});

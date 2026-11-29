@@ -1,0 +1,1273 @@
+import {
+  AfterViewInit, Component, ElementRef, OnChanges, OnDestroy, SimpleChanges,
+  input, output, viewChild
+} from '@angular/core';
+import * as L from 'leaflet';
+import { Waypoint } from './route';
+import { bearing, describeLegs, LegSummary } from './flight';
+import { CvfrReportingPoint, CvfrRoute, ISRAEL_CVFR_POINTS, ISRAEL_CVFR_ROUTES } from './cvfr-points';
+import { DashStyle, DEFAULT_PLANNER_SETTINGS, PlannerSettings } from './planner-settings';
+
+export interface RouteEditEvent {
+  type: 'add' | 'drag' | 'remove';
+  index?: number;
+  waypoint?: Waypoint;
+  waypoints?: Waypoint[];
+}
+
+@Component({
+  selector: 'app-planner-map',
+  standalone: true,
+  template: `
+    <div #mapContainer class="planner-map-container"></div>
+  `,
+  styles: [`
+    :host {
+      display: block;
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      background: #1a1a1a;
+    }
+    .planner-map-container {
+      width: 100%;
+      height: 100%;
+    }
+    :host ::ng-deep .leaflet-control-layers {
+      background: rgba(20, 24, 30, 0.92) !important;
+      color: #eee !important;
+      border: 1px solid #444 !important;
+      border-radius: 8px !important;
+      padding: 8px 12px !important;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.5) !important;
+      font-family: system-ui, sans-serif !important;
+      font-size: 13px !important;
+    }
+    :host ::ng-deep .leaflet-control-layers-base label,
+    :host ::ng-deep .leaflet-control-layers-overlays label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin: 4px 0;
+      cursor: pointer;
+    }
+    :host ::ng-deep .leaflet-control-layers-separator {
+      border-top: 1px solid #444 !important;
+      margin: 6px 0 !important;
+    }
+    :host ::ng-deep .wp-planner-marker {
+      background: transparent;
+      border: none;
+      cursor: grab;
+    }
+    :host ::ng-deep .wp-planner-marker:active {
+      cursor: grabbing;
+    }
+    :host ::ng-deep .wp-planner-circle {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: transparent;
+      border: 2px solid #2563eb; /* Blue border */
+      box-sizing: border-box;
+      box-shadow: 0 0 3px rgba(0,0,0,0.5);
+      pointer-events: auto;
+    }
+    :host ::ng-deep .wp-planner-tooltip {
+      background: rgba(15, 20, 26, 0.92);
+      color: #fff;
+      border: 1px solid #3b82f6;
+      border-radius: 4px;
+      padding: 3px 7px;
+      font-size: 12px;
+      font-weight: 600;
+      box-shadow: 0 3px 8px rgba(0,0,0,0.5);
+    }
+    :host ::ng-deep .cvfr-marker-icon {
+      background: transparent;
+      border: none;
+      cursor: pointer;
+    }
+    :host ::ng-deep .cvfr-symbol-wrapper {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      filter: drop-shadow(0 1px 2px rgba(0,0,0,0.3));
+      transition: transform 0.15s ease;
+      user-select: none;
+    }
+    :host ::ng-deep .cvfr-symbol-wrapper:hover {
+      transform: scale(1.3);
+      z-index: 999;
+    }
+    :host ::ng-deep .cvfr-point-label {
+      font-size: 9px;
+      line-height: 10px;
+      color: #000000;
+      font-weight: 700;
+      text-align: center;
+      white-space: nowrap;
+      margin-top: 1px;
+      text-shadow:
+        0.5px 0.5px 0 #fff,
+        -0.5px -0.5px 0 #fff,
+        0.5px -0.5px 0 #fff,
+        -0.5px 0.5px 0 #fff,
+        0px 0.5px 0 #fff,
+        0px -0.5px 0 #fff;
+      pointer-events: none;
+    }
+    :host ::ng-deep .cvfr-tooltip {
+      background: rgba(18, 22, 28, 0.95);
+      color: #f1f5f9;
+      border: 1px solid #64748b;
+      border-radius: 5px;
+      padding: 4px 8px;
+      font-family: system-ui, sans-serif;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+    }
+    :host ::ng-deep .cvfr-route-arrow {
+      background: transparent;
+      border: none;
+    }
+    :host ::ng-deep .cvfr-tooltip .tt-title {
+      font-weight: 700;
+      font-size: 13px;
+      color: #38bdf8;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    :host ::ng-deep .cvfr-tooltip .tt-heb {
+      color: #94a3b8;
+      font-size: 11px;
+    }
+    :host ::ng-deep .cvfr-tooltip .tt-badge {
+      font-size: 10px;
+      padding: 1px 4px;
+      border-radius: 3px;
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+    :host ::ng-deep .cvfr-tooltip .tt-badge.mandatory {
+      background: #000;
+      color: #fff;
+      border: 1px solid #555;
+    }
+    :host ::ng-deep .cvfr-tooltip .tt-badge.optional {
+      background: #334155;
+      color: #e2e8f0;
+    }
+    :host ::ng-deep .cvfr-tooltip .tt-atc {
+      color: #c084fc;
+      font-size: 11px;
+      font-weight: 600;
+      margin-top: 2px;
+    }
+    :host ::ng-deep .cvfr-tooltip .tt-alt {
+      color: #f59e0b;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    :host ::ng-deep .nav-doghouse-icon {
+      background: transparent;
+      border: none;
+      cursor: grab;
+    }
+    :host ::ng-deep .nav-doghouse-icon:active {
+      cursor: grabbing;
+    }
+    :host ::ng-deep .nav-doghouse-container {
+      filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.45));
+      transition: filter 0.15s ease-out;
+      transform-origin: center center;
+    }
+    :host ::ng-deep .nav-doghouse-container:hover {
+      filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.65));
+      z-index: 1000;
+    }
+    :host ::ng-deep .nav-doghouse-rotate-handle {
+      cursor: grab;
+      transition: fill 0.15s ease, transform 0.15s ease;
+      transform-origin: 48.5px 68.5px;
+    }
+    :host ::ng-deep .nav-doghouse-rotate-handle:hover {
+      fill: #ea580c;
+      transform: scale(1.3);
+    }
+    :host ::ng-deep .nav-doghouse-rotate-handle:active {
+      cursor: grabbing;
+    }
+    :host ::ng-deep .wp-databox-icon {
+      background: transparent;
+      border: none;
+      cursor: grab;
+      overflow: visible;
+    }
+    :host ::ng-deep .wp-databox-icon:active {
+      cursor: grabbing;
+    }
+    :host ::ng-deep .wp-databox-wrapper {
+      position: absolute;
+      left: 0;
+      top: 0;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+    :host ::ng-deep .wp-databox-container {
+      display: inline-flex;
+      transform-origin: center center;
+      filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.45));
+      transition: filter 0.15s ease-out;
+      pointer-events: auto;
+    }
+    :host ::ng-deep .wp-databox-container:hover {
+      filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.65));
+      z-index: 1000;
+    }
+    :host ::ng-deep .wp-databox-rotate-handle {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #f97316;
+      border: 1.5px solid #ffffff;
+      box-sizing: border-box;
+      cursor: grab;
+      flex-shrink: 0;
+      margin-left: 2px;
+      transition: transform 0.15s ease, background 0.15s ease;
+      pointer-events: all;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+    }
+    :host ::ng-deep .wp-databox-rotate-handle:hover {
+      background: #ea580c;
+      transform: scale(1.35);
+    }
+    :host ::ng-deep .wp-databox-rotate-handle:active {
+      cursor: grabbing;
+    }
+  `],
+})
+export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
+  readonly waypoints = input<Waypoint[]>([]);
+  readonly legs = input<LegSummary[]>([]);
+  readonly showDoghouses = input(true);
+  readonly mapClickAdd = input(true);
+  readonly showCvfrPoints = input(true);
+  readonly showCvfrRoutes = input(true);
+  readonly settings = input<PlannerSettings>(DEFAULT_PLANNER_SETTINGS);
+  readonly readOnly = input<boolean>(false);
+
+  // Active layer selection inputs from parent drawer Layers tab
+  readonly activeBaseLayer = input<string>('Google Terrain');
+  readonly showIsraelCvfrPoints = input<boolean>(true);
+  readonly showIsraelCvfrRoutes = input<boolean>(false);
+  readonly showNavDoghouses = input<boolean>(true);
+  readonly showWaypointDataBoxes = input<boolean>(true);
+
+  readonly waypointAdded = output<Waypoint>();
+  readonly waypointMoved = output<{ index: number; lat: number; lon: number }>();
+  readonly waypointRemoved = output<number>();
+  readonly doghouseChanged = output<{ legIndex: number; lat: number; lon: number; rotation: number }>();
+  readonly wpDataBoxChanged = output<{ wpIndex: number; lat: number; lon: number; rotation: number }>();
+
+  private readonly mapContainer = viewChild.required<ElementRef<HTMLDivElement>>('mapContainer');
+  private map?: L.Map;
+  private routeLine?: L.Polyline;
+  private wpMarkers: L.Marker[] = [];
+  private wpDataBoxLayerGroup = L.layerGroup();
+  private wpDataBoxPositions = new Map<string, L.LatLng>();
+  private wpDataBoxRotations = new Map<string, number>();
+  private wpDataBoxEntries: Array<{
+    wpKey: string;
+    wp: Waypoint;
+    marker: L.Marker;
+    leaderLine: L.Polyline;
+  }> = [];
+  private cvfrLayerGroup = L.layerGroup();
+  private cvfrRoutesLayerGroup = L.layerGroup();
+  private doghouseLayerGroup = L.layerGroup();
+  private baseLayersMap: Record<string, L.TileLayer> = {};
+  private currentBaseLayer?: L.TileLayer;
+  private doghousePositions = new Map<string, L.LatLng>();
+  private doghouseRotations = new Map<string, number>();
+
+  ngAfterViewInit(): void {
+    this.initMap();
+  }
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (!this.map) return;
+    if (changes['waypoints']) {
+      this.syncAnnotationsFromWaypoints();
+    }
+    if (changes['waypoints'] || changes['legs'] || changes['settings'] || changes['readOnly']) {
+      this.updateVisuals();
+    }
+    if (changes['activeBaseLayer']) {
+      this.updateActiveBaseLayer();
+    }
+    if (changes['showIsraelCvfrPoints']) {
+      this.toggleOverlayLayer(this.cvfrLayerGroup, this.showIsraelCvfrPoints());
+    }
+    if (changes['showIsraelCvfrRoutes']) {
+      this.toggleOverlayLayer(this.cvfrRoutesLayerGroup, this.showIsraelCvfrRoutes());
+    }
+    if (changes['showNavDoghouses']) {
+      this.toggleOverlayLayer(this.doghouseLayerGroup, this.showNavDoghouses());
+    }
+    if (changes['showWaypointDataBoxes']) {
+      this.toggleOverlayLayer(this.wpDataBoxLayerGroup, this.showWaypointDataBoxes());
+    }
+  }
+
+  private toggleOverlayLayer(layer: L.LayerGroup, show: boolean): void {
+    if (!this.map) return;
+    if (show && !this.map.hasLayer(layer)) {
+      this.map.addLayer(layer);
+    } else if (!show && this.map.hasLayer(layer)) {
+      this.map.removeLayer(layer);
+    }
+  }
+
+  private updateActiveBaseLayer(): void {
+    if (!this.map) return;
+    const requested = this.activeBaseLayer();
+    const newLayer = this.baseLayersMap[requested];
+    if (newLayer && newLayer !== this.currentBaseLayer) {
+      if (this.currentBaseLayer && this.map.hasLayer(this.currentBaseLayer)) {
+        this.map.removeLayer(this.currentBaseLayer);
+      }
+      this.currentBaseLayer = newLayer;
+      this.map.addLayer(newLayer);
+    }
+  }
+
+  ngOnDestroy(): void {
+    if (this.map) {
+      this.map.remove();
+      this.map = undefined;
+    }
+  }
+
+  private initMap(): void {
+    const el = this.mapContainer().nativeElement;
+    const wps = this.waypoints();
+    const initialLat = wps[0]?.lat ?? 32.18;
+    const initialLon = wps[0]?.lon ?? 34.83;
+
+    // 1. Define requested Base Layers:
+    // OpenStreetMap
+    const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    });
+
+    // Google Maps Standard (Roadmap)
+    const googleRoadmap = L.tileLayer('https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
+      subdomains: ['0', '1', '2', '3'],
+      maxZoom: 20,
+      attribution: '&copy; Google Maps',
+    });
+
+    // Google Terrain with labels (lyrs=p: terrain + roads/labels)
+    const googleTerrainWithLabels = L.tileLayer('https://mt{s}.google.com/vt/lyrs=p&x={x}&y={y}&z={z}', {
+      subdomains: ['0', '1', '2', '3'],
+      maxZoom: 20,
+      attribution: '&copy; Google Maps',
+    });
+
+    // Google Satellite without labels (lyrs=s: pure satellite imagery)
+    const googleSatelliteNoLabels = L.tileLayer('https://mt{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', {
+      subdomains: ['0', '1', '2', '3'],
+      maxZoom: 20,
+      attribution: '&copy; Google Maps',
+    });
+
+    // Google Satellite (Hybrid / Roads)
+    const googleHybrid = L.tileLayer('https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', {
+      subdomains: ['0', '1', '2', '3'],
+      maxZoom: 20,
+      attribution: '&copy; Google Maps',
+    });
+
+    this.baseLayersMap = {
+      'Google Terrain': googleTerrainWithLabels,
+      'Google Satellite': googleSatelliteNoLabels,
+      'Google Maps': googleRoadmap,
+      'Google Hybrid': googleHybrid,
+      'OpenStreetMap': osmLayer,
+    };
+
+    const initialBase = this.baseLayersMap[this.activeBaseLayer()] || googleTerrainWithLabels;
+    this.currentBaseLayer = initialBase;
+
+    const initialLayers: L.Layer[] = [initialBase];
+    if (this.showIsraelCvfrPoints()) initialLayers.push(this.cvfrLayerGroup);
+    if (this.showIsraelCvfrRoutes()) initialLayers.push(this.cvfrRoutesLayerGroup);
+    if (this.showNavDoghouses()) initialLayers.push(this.doghouseLayerGroup);
+    if (this.showWaypointDataBoxes()) initialLayers.push(this.wpDataBoxLayerGroup);
+
+    this.map = L.map(el, {
+      center: [initialLat, initialLon],
+      zoom: 10,
+      layers: initialLayers,
+      zoomControl: false,
+    });
+
+    // Position controls nicely
+    L.control.zoom({ position: 'topright' }).addTo(this.map);
+
+    // Keep undragged waypoint databoxes correctly positioned on zoom
+    this.map.on('zoomend', () => {
+      this.wpDataBoxEntries.forEach(entry => {
+        if (!this.wpDataBoxPositions.has(entry.wpKey) && this.map) {
+          const newPos = this.getWpDataBoxDefaultPos(entry.wp);
+          entry.marker.setLatLng(newPos);
+          entry.leaderLine.setLatLngs([L.latLng(entry.wp.lat, entry.wp.lon), newPos]);
+        }
+      });
+    });
+
+    // Build the CVFR points and routes layers
+    this.buildCvfrPointsLayer();
+    this.buildCvfrRoutesLayer();
+    this.syncAnnotationsFromWaypoints();
+
+    // Map click to add waypoint
+    this.map.on('click', (e: L.LeafletMouseEvent) => {
+      if (this.readOnly() || !this.mapClickAdd()) return;
+      const lat = Number(e.latlng.lat.toFixed(5));
+      const lon = Number(e.latlng.lng.toFixed(5));
+      const current = this.waypoints();
+      const altFt = current.at(-1)?.altFt ?? 1500;
+      const wp: Waypoint = {
+        name: `WP${current.length + 1}`,
+        lat,
+        lon,
+        altFt,
+      };
+      this.waypointAdded.emit(wp);
+    });
+
+    // Context menu / right click on map to remove last waypoint
+    this.map.on('contextmenu', () => {
+      if (this.readOnly()) return;
+      const current = this.waypoints();
+      if (current.length > 0) {
+        this.waypointRemoved.emit(current.length - 1);
+      }
+    });
+
+    this.updateVisuals();
+
+    // Fit route bounds if waypoints exist
+    if (wps.length >= 2) {
+      const bounds = L.latLngBounds(wps.map(w => [w.lat, w.lon]));
+      this.map.fitBounds(bounds, { padding: [50, 50], maxZoom: 12 });
+    }
+
+    setTimeout(() => {
+      this.map?.invalidateSize();
+    }, 100);
+  }
+
+  /**
+   * Builds Israel AIP CVFR reporting points using the official symbology:
+   * - Mandatory reporting point: Filled black triangle (▲)
+   * - Optional reporting point: Outlined triangle (△ with transparent/white interior)
+   * - ATC boundary change: Purple circle inside the triangle (🟣)
+   */
+  private buildCvfrPointsLayer(): void {
+    this.cvfrLayerGroup.clearLayers();
+
+    for (const pt of ISRAEL_CVFR_POINTS) {
+      let svgHtml = '';
+      const isAirportOrField = pt.type === 'airfield' || pt.type === 'airport';
+
+      if (isAirportOrField) {
+        // Standard airfield symbol: circle with horizontal lines on the sides (50% larger)
+        // 24x18 SVG, centered at (12, 9)
+        // Circle radius 8.25 (~8.2), horizontal wings/lines extending outwards on left and right
+        svgHtml = `
+          <svg width="24" height="18" viewBox="0 0 24 18" style="overflow: visible; display: block;">
+            <!-- Horizontal wing lines on sides -->
+            <line x1="0.5" y1="9" x2="3.75" y2="9" stroke="#000000" stroke-width="2.2" stroke-linecap="round"/>
+            <line x1="20.25" y1="9" x2="23.5" y2="9" stroke="#000000" stroke-width="2.2" stroke-linecap="round"/>
+            <!-- Empty circle: white/transparent fill, crisp black border -->
+            <circle cx="12" cy="9" r="8.25" fill="#ffffff" fill-opacity="0.9" stroke="#000000" stroke-width="2"/>
+          </svg>
+        `;
+      } else if (pt.mandatory) {
+        // Filled black triangle (75% size)
+        svgHtml = `
+          <svg width="18" height="18" viewBox="0 0 18 18" style="overflow: visible; display: block;">
+            <polygon points="9,2.25 16.5,15.75 1.5,15.75" fill="#000000" stroke="#ffffff" stroke-width="1.1" stroke-linejoin="round"/>
+            ${pt.atcChange ? '<circle cx="9" cy="11.25" r="3.15" fill="#a855f7" stroke="#ffffff" stroke-width="0.9"/>' : ''}
+          </svg>
+        `;
+      } else {
+        // Outlined triangle with white/semi-trans fill (75% size)
+        svgHtml = `
+          <svg width="18" height="18" viewBox="0 0 18 18" style="overflow: visible; display: block;">
+            <polygon points="9,2.25 16.5,15.75 1.5,15.75" fill="#ffffff" fill-opacity="0.85" stroke="#000000" stroke-width="1.8" stroke-linejoin="round"/>
+            ${pt.atcChange ? '<circle cx="9" cy="11.25" r="3.15" fill="#a855f7" stroke="#000000" stroke-width="0.8"/>' : ''}
+          </svg>
+        `;
+      }
+
+      // Point label: Hebrew name (or ID if Hebrew name is missing)
+      const labelText = pt.name || pt.id;
+
+      const icon = L.divIcon({
+        className: 'cvfr-marker-icon',
+        html: `
+          <div class="cvfr-symbol-wrapper" title="${pt.name} (${pt.id})">
+            ${svgHtml}
+            <span class="cvfr-point-label">${labelText}</span>
+          </div>
+        `,
+        iconSize: [50, 30],
+        iconAnchor: [25, isAirportOrField ? 9 : 11], // 9 for circle center, 11 for triangle centroid
+      });
+
+      const marker = L.marker([pt.lat, pt.lon], {
+        icon,
+        zIndexOffset: 100, // keep CVFR points prominent
+      });
+
+      // Tooltip content
+      const badgeText = pt.mandatory ? 'Mandatory' : 'Optional';
+      const badgeClass = pt.mandatory ? 'tt-badge mandatory' : 'tt-badge optional';
+      const atcBadge = pt.atcChange ? '<div class="tt-atc">🟣 ATC Frequency Change</div>' : '';
+      const altText = pt.altLimits ? `<div class="tt-alt">Alt: ${pt.altLimits}</div>` : '';
+      const descText = pt.description ? `<div style="font-size: 11px; color: #cbd5e1; margin-top: 2px;">${pt.description}</div>` : '';
+
+      marker.bindTooltip(`
+        <div class="cvfr-tooltip">
+          <div class="tt-title">
+            <span>${pt.id}</span>
+            <span class="${badgeClass}">${badgeText}</span>
+          </div>
+          <div class="tt-heb">${pt.name}</div>
+          ${altText}
+          ${descText}
+          ${atcBadge}
+          <div style="font-size: 10px; color: #94a3b8; margin-top: 3px;">Click to add to route</div>
+        </div>
+      `, {
+        direction: 'top',
+        offset: [0, -10],
+      });
+
+      // Click CVFR point: Add or snap to route
+      marker.on('click', (e: L.LeafletMouseEvent) => {
+        L.DomEvent.stopPropagation(e);
+        if (this.readOnly()) return;
+        const current = this.waypoints();
+        // Parse altitude restriction if available
+        let altFt = current.at(-1)?.altFt ?? 1500;
+        if (pt.altLimits) {
+          const match = pt.altLimits.match(/(\d+)/);
+          if (match) {
+            altFt = parseInt(match[1], 10);
+          }
+        }
+        const wp: Waypoint = {
+          name: pt.id,
+          lat: pt.lat,
+          lon: pt.lon,
+          altFt,
+        };
+        this.waypointAdded.emit(wp);
+      });
+
+      this.cvfrLayerGroup.addLayer(marker);
+    }
+  }
+
+  /**
+   * Builds Israel AIP CVFR routes (airways):
+   * - Civil CVFR routes: Solid sky-blue lines with interactive details
+   * - Military/Army airways: Dashed amber lines
+   * - ATC approval required: Purple dashed lines
+   * - One-way airways: Directional indicators along the route
+   */
+  private buildCvfrRoutesLayer(): void {
+    this.cvfrRoutesLayerGroup.clearLayers();
+
+    // Map points by ID for quick name lookup
+    const pointMap = new Map<string, CvfrReportingPoint>();
+    for (const pt of ISRAEL_CVFR_POINTS) {
+      pointMap.set(pt.id, pt);
+    }
+
+    for (const r of ISRAEL_CVFR_ROUTES) {
+      const isArmy = r.armyAirway;
+      const isAtc = r.onAtcApproval;
+      const isOneWay = r.oneWay;
+
+      // Color: if armyAirway is false => RGB(66, 148, 75), otherwise => RGB(58, 132, 200)
+      const color = !isArmy ? 'rgb(66, 148, 75)' : 'rgb(58, 132, 200)';
+      // If onAtcApproval is true => dashed line with clear spacing (dash 16px, space 14px)
+      const dashArray = isAtc ? '16, 14' : undefined;
+
+      const polyline = L.polyline(r.path, {
+        color,
+        weight: 8,
+        opacity: 0.4,
+        dashArray,
+      });
+
+      const fromPt = pointMap.get(r.from);
+      const toPt = pointMap.get(r.to);
+      const fromName = fromPt ? `${r.from} (${fromPt.name})` : r.from;
+      const toName = toPt ? `${r.to} (${toPt.name})` : r.to;
+
+      const altStr = r.fromAltitude === 0
+        ? `Max ${r.toAltitude} FT`
+        : `${r.fromAltitude} - ${r.toAltitude} FT`;
+
+      let badgesHtml = '';
+      if (isOneWay) {
+        badgesHtml += `<span class="tt-badge" style="background:#1e3a8a;color:#dbeafe;">One Way</span>`;
+      }
+      if (isArmy) {
+        badgesHtml += `<span class="tt-badge" style="background:#78350f;color:#fef3c7;">Military</span>`;
+      }
+      if (isAtc) {
+        badgesHtml += `<span class="tt-badge" style="background:#581c87;color:#f3e8ff;">ATC Req.</span>`;
+      }
+
+      polyline.bindTooltip(`
+        <div class="cvfr-tooltip">
+          <div class="tt-title">
+            <span>${r.from} ${isOneWay ? '➔' : '⇄'} ${r.to}</span>
+            ${badgesHtml}
+          </div>
+          <div class="tt-heb">${fromName} ➔ ${toName}</div>
+          <div class="tt-alt">Alt: ${altStr}</div>
+          <div style="font-size: 11px; color: #94a3b8; margin-top: 2px;">
+            Dist: ${r.distanceNm} NM &bull; HDG: ${r.startHeading}&deg; / ${r.endHeading}&deg;
+          </div>
+        </div>
+      `, {
+        sticky: true,
+        direction: 'top',
+        offset: [0, -10],
+      });
+
+      // Interactive hover highlights
+      polyline.on('mouseover', () => {
+        polyline.setStyle({ weight: 9, opacity: 0.8 });
+      });
+      polyline.on('mouseout', () => {
+        polyline.setStyle({ weight: 8, opacity: 0.4 });
+      });
+
+      this.cvfrRoutesLayerGroup.addLayer(polyline);
+
+      // If one-way and has arrow coordinates, add directional indicator
+      if (isOneWay && r.arrowLat !== undefined && r.arrowLng !== undefined) {
+        const rot = r.arrowHeading ?? r.startHeading ?? 0;
+        const arrowIcon = L.divIcon({
+          className: 'cvfr-route-arrow',
+          html: `<div style="transform: rotate(${rot}deg); width: 14px; height: 14px; display: flex; align-items: center; justify-content: center;">
+            <svg width="14" height="14" viewBox="0 0 24 24">
+              <polygon points="12,2 22,22 12,17 2,22" fill="${color}" stroke="#ffffff" stroke-width="2"/>
+            </svg>
+          </div>`,
+          iconSize: [14, 14],
+          iconAnchor: [7, 7],
+        });
+        const arrowMarker = L.marker([r.arrowLat, r.arrowLng], {
+          icon: arrowIcon,
+          interactive: false,
+        });
+        this.cvfrRoutesLayerGroup.addLayer(arrowMarker);
+      }
+    }
+  }
+
+  private getDashArray(style: DashStyle): string | undefined {
+    if (style === 'dashed') return '4, 4';
+    if (style === 'dotted') return '2, 4';
+    return undefined;
+  }
+
+  private updateVisuals(): void {
+    if (!this.map) return;
+    const wps = this.waypoints();
+    const cfg = this.settings();
+
+    // 1. Draw route polyline
+    const coords: [number, number][] = wps.map(w => [w.lat, w.lon]);
+    const routeDashArray = this.getDashArray(cfg.routeLineStyle);
+    if (this.routeLine) {
+      this.routeLine.setLatLngs(coords);
+      this.routeLine.setStyle({
+        color: cfg.routeLineColor,
+        weight: cfg.routeLineWidth,
+        dashArray: routeDashArray,
+        opacity: 0.9,
+      });
+    } else {
+      this.routeLine = L.polyline(coords, {
+        color: cfg.routeLineColor,
+        weight: cfg.routeLineWidth,
+        dashArray: routeDashArray,
+        opacity: 0.9,
+      }).addTo(this.map);
+    }
+
+    // 2. Clear previous markers and databoxes
+    this.wpMarkers.forEach(m => m.remove());
+    this.wpMarkers = [];
+    this.wpDataBoxLayerGroup.clearLayers();
+    this.wpDataBoxEntries = [];
+
+    // Pre-calculate leg summaries for accurate waypoint ETEs
+    const legSummaries = (this.legs() && this.legs().length === wps.length - 1)
+      ? this.legs()
+      : describeLegs(wps);
+
+    // 3. Create interactive draggable waypoint markers & rotatable databoxes with ETE
+    let cumulativeEteSec = 0;
+    wps.forEach((wp, idx) => {
+      if (idx > 0 && legSummaries[idx - 1]) {
+        cumulativeEteSec += legSummaries[idx - 1].eteSec;
+      }
+      const eteFormatted = this.formatEte(cumulativeEteSec, idx > 0);
+
+      // A. Draggable empty circle marker (moves the waypoint lat/lon coordinates)
+      const radius = cfg.waypointCircleRadius || 30;
+      const diameter = radius * 2;
+      const icon = L.divIcon({
+        className: 'wp-planner-marker',
+        html: `<div class="wp-planner-circle" style="width: ${diameter}px; height: ${diameter}px; border-color: ${cfg.waypointFrameColor};"></div>`,
+        iconSize: [diameter, diameter],
+        iconAnchor: [radius, radius], // Center of circle
+      });
+
+      const marker = L.marker([wp.lat, wp.lon], {
+        icon,
+        draggable: !this.readOnly(),
+        autoPan: !this.readOnly(),
+        zIndexOffset: 500, // Route waypoints above CVFR icons
+      }).addTo(this.map!);
+
+      // Hover tooltip for quick altitude glance
+      marker.bindTooltip(`WP ${idx + 1}: ${wp.name} (${Math.round(wp.altFt)} ft MSL)`, {
+        direction: 'top',
+        offset: [0, -10],
+      });
+
+      // B. Draggable & rotatable Waypoint DataBox with ETE instead of altitude
+      const wpKey = `${idx}_${wp.name}`;
+      const defaultPos = this.getWpDataBoxDefaultPos(wp);
+      const dataBoxPos = this.wpDataBoxPositions.get(wpKey) ?? (wp.dataBoxPos ? L.latLng(wp.dataBoxPos.lat, wp.dataBoxPos.lon) : defaultPos);
+      const rotationDeg = this.wpDataBoxRotations.get(wpKey) ?? wp.dataBoxRotation ?? 0;
+      const wpOpacity = (cfg.waypointOpacity > 1 ? cfg.waypointOpacity / 100 : cfg.waypointOpacity).toFixed(2);
+      const textSize = cfg.waypointTextSize || 12;
+
+      // Dashed connector line between waypoint circle and databox
+      const wpLatLng = L.latLng(wp.lat, wp.lon);
+      const leaderLine = L.polyline([wpLatLng, dataBoxPos], {
+        color: cfg.waypointFrameColor,
+        weight: 1.5,
+        dashArray: '3, 3',
+        opacity: 0.85,
+        interactive: false,
+      });
+      this.wpDataBoxLayerGroup.addLayer(leaderLine);
+
+      // DataBox container HTML with orange rotation handle
+      const handleHtml = this.readOnly()
+        ? ''
+        : `<span class="wp-databox-rotate-handle" title="Drag to rotate"></span>`;
+
+      const dataBoxHtml = `
+        <div class="wp-databox-wrapper">
+          <div class="wp-databox-container" style="transform: rotate(${rotationDeg}deg); opacity: ${wpOpacity};">
+            <div class="wp-databox-card" style="
+              background: #ffffff;
+              border: 1.6px solid ${cfg.waypointFrameColor};
+              border-radius: 4px;
+              padding: 3px 8px;
+              font-size: ${textSize}px;
+              font-weight: 700;
+              font-family: system-ui, -apple-system, sans-serif;
+              color: #0f172a;
+              box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+              display: inline-flex;
+              align-items: center;
+              gap: 6px;
+              white-space: nowrap;
+              user-select: none;
+            ">
+              <span class="wp-databox-name">${wp.name}</span>
+              <span class="wp-databox-ete" style="color: #b45309; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: ${Math.max(9, textSize - 1)}px; font-weight: 800;">(${eteFormatted})</span>
+              ${handleHtml}
+            </div>
+          </div>
+        </div>
+      `;
+
+      const dataBoxIcon = L.divIcon({
+        className: 'wp-databox-icon',
+        html: dataBoxHtml,
+        iconSize: [0, 0],
+        iconAnchor: [0, 0],
+      });
+
+      const dataBoxMarker = L.marker(dataBoxPos, {
+        icon: dataBoxIcon,
+        draggable: !this.readOnly(),
+        autoPan: !this.readOnly(),
+        zIndexOffset: 600, // DataBox above markers
+      });
+
+      dataBoxMarker.on('drag', (e: L.LeafletEvent) => {
+        const pos = (e.target as L.Marker).getLatLng();
+        leaderLine.setLatLngs([marker.getLatLng(), pos]);
+      });
+
+      dataBoxMarker.on('dragend', (e: L.LeafletEvent) => {
+        const pos = (e.target as L.Marker).getLatLng();
+        leaderLine.setLatLngs([marker.getLatLng(), pos]);
+        this.wpDataBoxPositions.set(wpKey, pos);
+        const rot = this.wpDataBoxRotations.get(wpKey) ?? wp.dataBoxRotation ?? 0;
+        this.wpDataBoxChanged.emit({
+          wpIndex: idx,
+          lat: Number(pos.lat.toFixed(6)),
+          lon: Number(pos.lng.toFixed(6)),
+          rotation: rot,
+        });
+      });
+
+      dataBoxMarker.bindTooltip(`
+        <div class="cvfr-tooltip">
+          <div class="tt-title">Waypoint ${idx + 1}: ${wp.name}</div>
+          <div style="font-size: 11px; color: #cbd5e1; margin-top: 3px;">
+            <strong>ETE:</strong> ${eteFormatted}<br/>
+            <strong>Altitude:</strong> ${Math.round(wp.altFt)} ft MSL
+          </div>
+          <div style="font-size: 10px; color: #94a3b8; margin-top: 3px;">Drag box to reposition &bull; Drag orange dot to rotate</div>
+        </div>
+      `, {
+        direction: 'top',
+        offset: [0, -16],
+      });
+
+      this.wpDataBoxLayerGroup.addLayer(dataBoxMarker);
+      if (!this.readOnly()) {
+        this.attachWpDataBoxRotateHandle(dataBoxMarker, wpKey, idx);
+      }
+
+      this.wpDataBoxEntries.push({
+        wpKey,
+        wp,
+        marker: dataBoxMarker,
+        leaderLine,
+      });
+
+      // Drag event for waypoint circle marker
+      marker.on('drag', (e: L.LeafletEvent) => {
+        const pos = (e.target as L.Marker).getLatLng();
+        if (!this.wpDataBoxPositions.has(wpKey) && this.map) {
+          const pt = this.map.latLngToLayerPoint(pos);
+          const newDbPos = this.map.layerPointToLatLng(pt.add([0, -28]));
+          dataBoxMarker.setLatLng(newDbPos);
+          leaderLine.setLatLngs([pos, newDbPos]);
+        } else {
+          leaderLine.setLatLngs([pos, dataBoxMarker.getLatLng()]);
+        }
+      });
+
+      marker.on('dragend', (e) => {
+        const pos = e.target.getLatLng();
+        this.waypointMoved.emit({
+          index: idx,
+          lat: Number(pos.lat.toFixed(5)),
+          lon: Number(pos.lng.toFixed(5)),
+        });
+      });
+
+      this.wpMarkers.push(marker);
+    });
+
+    // 4. Create Navigation Doghouses for each leg
+    this.doghouseLayerGroup.clearLayers();
+    if (this.showDoghouses() && wps.length >= 2) {
+
+      for (let i = 0; i < wps.length - 1; i++) {
+        const p1 = wps[i];
+        const p2 = wps[i + 1];
+        const leg = legSummaries[i];
+        if (!leg) continue;
+
+        const midLat = (p1.lat + p2.lat) / 2;
+        const midLon = (p1.lon + p2.lon) / 2;
+        const midLatLng = L.latLng(midLat, midLon);
+        const legKey = `${i}_${p1.name}_${p2.name}`;
+        const defaultPos = this.getDoghouseDefaultPos(p1, p2);
+        const markerPos = this.doghousePositions.get(legKey) ?? (p1.doghousePos ? L.latLng(p1.doghousePos.lat, p1.doghousePos.lon) : defaultPos);
+
+        const legAlt = p2.altFt;
+        const hdgNumber = `${Math.round(leg.courseDeg)}°`;
+        const eteFormatted = this.formatEte(leg.eteSec);
+        const defaultRotation = this.getDoghouseDefaultRotation(p1, p2);
+        const rotationDeg = this.doghouseRotations.get(legKey) ?? p1.doghouseRotation ?? defaultRotation;
+
+        // Leader line style
+        const dashArray = this.getDashArray(cfg.doghouseConnectorStyle);
+
+        const leaderLine = L.polyline([midLatLng, markerPos], {
+          color: cfg.doghouseConnectorColor,
+          weight: cfg.doghouseConnectorLineWidth,
+          dashArray,
+          opacity: 0.85,
+          interactive: false,
+        });
+        this.doghouseLayerGroup.addLayer(leaderLine);
+
+        // Doghouse font size calculations
+        const baseFs = cfg.doghouseTextSize; // default 11
+        const hdgFs = baseFs;
+        const altFs = Math.max(8, baseFs - 0.5);
+        const distFs = Math.max(8, baseFs - 1);
+        const eteFs = Math.max(8, baseFs - 1);
+
+        // Frame stroke dasharray
+        const frameStrokeDash = cfg.doghouseFrameStyle === 'dashed' ? 'stroke-dasharray="4, 3"' : (cfg.doghouseFrameStyle === 'dotted' ? 'stroke-dasharray="2, 2"' : '');
+        const frameWidth = cfg.doghouseFrameWidth || 1.6;
+
+        const doghouseOpacityVal = (cfg.doghouseOpacity > 1 ? cfg.doghouseOpacity / 100 : cfg.doghouseOpacity).toFixed(2);
+        const doghouseSvg = `
+          <div class="nav-doghouse-container" style="transform: rotate(${rotationDeg}deg); opacity: ${doghouseOpacityVal};">
+            <svg width="52" height="72" viewBox="0 0 52 72" style="overflow: visible; display: block;">
+              <!-- Outer card background -->
+              <path d="M 26,2 L 50,18 L 50,69 A 3,3 0 0,1 47,72 L 5,72 A 3,3 0 0,1 2,69 L 2,18 Z"
+                    fill="#ffffff" stroke="${cfg.doghouseFrameColor}" stroke-width="${frameWidth}" ${frameStrokeDash} stroke-linejoin="round"/>
+
+              <!-- Peaked attic header (Heading without leading zero) -->
+              <path d="M 26,2 L 50,18 L 2,18 Z" fill="${cfg.doghouseFrameColor}"/>
+              <text x="26" y="14.5" text-anchor="middle" fill="#ffffff" font-size="${hdgFs}" font-weight="800"
+                    font-family="system-ui, -apple-system, sans-serif">${hdgNumber}</text>
+
+              <!-- Row 1: Altitude rectangle (no ALT label) -->
+              <line x1="2" y1="18" x2="50" y2="18" stroke="${cfg.doghouseFrameColor}" stroke-width="1.2" ${frameStrokeDash}/>
+              <text x="26" y="31" text-anchor="middle" fill="#047857" font-size="${altFs}" font-weight="800"
+                    font-family="system-ui, -apple-system, sans-serif">${Math.round(legAlt).toLocaleString()}'</text>
+
+              <!-- Row 2: Distance rectangle (no DIST label) -->
+              <line x1="2" y1="36" x2="50" y2="36" stroke="#e2e8f0" stroke-width="1"/>
+              <text x="26" y="49" text-anchor="middle" fill="#0f172a" font-size="${distFs}" font-weight="800"
+                    font-family="system-ui, -apple-system, sans-serif">${leg.distanceNm.toFixed(1)} NM</text>
+
+              <!-- Row 3: ETE rectangle (no ETE label) -->
+              <line x1="2" y1="54" x2="50" y2="54" stroke="#e2e8f0" stroke-width="1"/>
+              <text x="26" y="67" text-anchor="middle" fill="#b45309" font-size="${eteFs}" font-weight="800"
+                    font-family="system-ui, -apple-system, sans-serif">${eteFormatted}</text>
+
+              <!-- Orange rotation handle in bottom-right corner -->
+              <circle class="nav-doghouse-rotate-handle" cx="48.5" cy="68.5" r="4"
+                      fill="#f97316" stroke="#ffffff" stroke-width="1.5"
+                      style="cursor: grab; pointer-events: all;">
+                <title>Drag to rotate</title>
+              </circle>
+            </svg>
+          </div>
+        `;
+
+        const icon = L.divIcon({
+          className: 'nav-doghouse-icon',
+          html: doghouseSvg,
+          iconSize: [52, 72],
+          iconAnchor: [26, 36],
+        });
+
+        const marker = L.marker(markerPos, {
+          icon,
+          draggable: true,
+          autoPan: true,
+          zIndexOffset: 400,
+        });
+
+        marker.on('drag', (e: L.LeafletEvent) => {
+          const pos = (e.target as L.Marker).getLatLng();
+          leaderLine.setLatLngs([midLatLng, pos]);
+        });
+
+        marker.on('dragend', (e: L.LeafletEvent) => {
+          const pos = (e.target as L.Marker).getLatLng();
+          leaderLine.setLatLngs([midLatLng, pos]);
+          this.doghousePositions.set(legKey, pos);
+          const rot = this.doghouseRotations.get(legKey) ?? p1.doghouseRotation ?? 0;
+          this.doghouseChanged.emit({
+            legIndex: i,
+            lat: Number(pos.lat.toFixed(6)),
+            lon: Number(pos.lng.toFixed(6)),
+            rotation: rot,
+          });
+        });
+
+        marker.bindTooltip(`
+          <div class="cvfr-tooltip">
+            <div class="tt-title">Leg ${i + 1}: ${p1.name} ➔ ${p2.name}</div>
+            <div style="font-size: 11px; color: #cbd5e1; margin-top: 3px;">
+              <strong>Heading:</strong> ${hdgNumber}<br/>
+              <strong>Altitude:</strong> ${Math.round(legAlt).toLocaleString()} ft<br/>
+              <strong>Distance:</strong> ${leg.distanceNm.toFixed(1)} NM<br/>
+              <strong>ETE:</strong> ${eteFormatted}
+            </div>
+            <div style="font-size: 10px; color: #94a3b8; margin-top: 3px;">Drag box to reposition &bull; Drag orange dot to rotate</div>
+          </div>
+        `, {
+          direction: 'top',
+          offset: [0, -36],
+        });
+
+        this.doghouseLayerGroup.addLayer(marker);
+        this.attachDoghouseRotateHandle(marker, legKey, i);
+      }
+    }
+  }
+
+  private attachDoghouseRotateHandle(marker: L.Marker, legKey: string, legIndex: number): void {
+    const bindHandle = () => {
+      const el = marker.getElement();
+      if (!el) return;
+      const handle = el.querySelector('.nav-doghouse-rotate-handle') as HTMLElement | null;
+      const container = el.querySelector('.nav-doghouse-container') as HTMLElement | null;
+      if (!handle || !container) return;
+
+      L.DomEvent.disableClickPropagation(handle);
+      L.DomEvent.disableScrollPropagation(handle);
+
+      const onStart = (e: MouseEvent | TouchEvent) => {
+        L.DomEvent.stopPropagation(e);
+        L.DomEvent.preventDefault(e);
+
+        marker.dragging?.disable();
+        this.map?.dragging?.disable();
+
+        const rect = container.getBoundingClientRect();
+        const centerX = rect.left + rect.width / 2;
+        const centerY = rect.top + rect.height / 2;
+        // Base handle angle relative to center: dx = 48.5 - 26 = 22.5, dy = 68.5 - 36 = 32.5
+        const baseHandleAngleDeg = Math.atan2(32.5, 22.5) * (180 / Math.PI);
+
+        let activeRotation = this.doghouseRotations.get(legKey) ?? 0;
+
+        const onMove = (moveEv: MouseEvent | TouchEvent) => {
+          L.DomEvent.stopPropagation(moveEv);
+          const clientX = 'touches' in moveEv ? moveEv.touches[0].clientX : (moveEv as MouseEvent).clientX;
+          const clientY = 'touches' in moveEv ? moveEv.touches[0].clientY : (moveEv as MouseEvent).clientY;
+          const mouseAngleDeg = Math.atan2(clientY - centerY, clientX - centerX) * (180 / Math.PI);
+          let newRot = mouseAngleDeg - baseHandleAngleDeg;
+          newRot = ((newRot % 360) + 360) % 360;
+          activeRotation = Math.round(newRot);
+          container.style.transform = `rotate(${activeRotation}deg)`;
+        };
+
+        const onEnd = (endEv: MouseEvent | TouchEvent) => {
+          L.DomEvent.stopPropagation(endEv);
+          window.removeEventListener('mousemove', onMove);
+          window.removeEventListener('mouseup', onEnd);
+          window.removeEventListener('touchmove', onMove);
+          window.removeEventListener('touchend', onEnd);
+          this.doghouseRotations.set(legKey, activeRotation);
+          marker.dragging?.enable();
+          this.map?.dragging?.enable();
+          const pos = marker.getLatLng();
+          this.doghouseChanged.emit({
+            legIndex,
+            lat: Number(pos.lat.toFixed(6)),
+            lon: Number(pos.lng.toFixed(6)),
+            rotation: activeRotation,
+          });
+        };
+
+        window.addEventListener('mousemove', onMove, { passive: false });
+        window.addEventListener('mouseup', onEnd);
+        window.addEventListener('touchmove', onMove, { passive: false });
+        window.addEventListener('touchend', onEnd);
+      };
+
+      handle.addEventListener('mousedown', onStart);
+      handle.addEventListener('touchstart', onStart, { passive: false });
+    };
+
+    marker.on('add', bindHandle);
+    setTimeout(bindHandle, 0);
+  }
+
+  private getDoghouseDefaultRotation(p1: Waypoint, p2: Waypoint): number {
+    if (this.map) {
+      const pt1 = this.map.latLngToLayerPoint([p1.lat, p1.lon]);
+      const pt2 = this.map.latLngToLayerPoint([p2.lat, p2.lon]);
+      const dx = pt2.x - pt1.x;
+      const dy = pt2.y - pt1.y;
+      if (Math.hypot(dx, dy) > 0.001) {
+        // Heading angle in screen coordinate system (+x right, +y down).
+        // 0 deg points upwards (-y direction).
+        const angleDeg = Math.atan2(dx, -dy) * (180 / Math.PI);
+        return Math.round(((angleDeg % 360) + 360) % 360);
+      }
+    }
+    const brg = bearing(p1.lat, p1.lon, p2.lat, p2.lon);
+    return Math.round(((brg % 360) + 360) % 360);
+  }
+
+  private getDoghouseDefaultPos(p1: Waypoint, p2: Waypoint): L.LatLng {
+    if (this.map) {
+      const pt1 = this.map.latLngToLayerPoint([p1.lat, p1.lon]);
+      const pt2 = this.map.latLngToLayerPoint([p2.lat, p2.lon]);
+      const midPoint = pt1.add(pt2).divideBy(2);
+      const dx = pt2.x - pt1.x;
+      const dy = pt2.y - pt1.y;
+      const len = Math.hypot(dx, dy);
+      if (len > 0.001) {
+        // Unit normal 90 deg clockwise (right side of flight path): (nx, ny) = (-dy/len, dx/len)
+        const nx = -dy / len;
+        const ny = dx / len;
+        return this.map.layerPointToLatLng(midPoint.add([nx * 50, ny * 50]));
+      }
+      return this.map.layerPointToLatLng(midPoint);
+    }
+    // Fallback if map not initialized yet
+    const midLat = (p1.lat + p2.lat) / 2;
+    const midLon = (p1.lon + p2.lon) / 2;
+    const brg = bearing(p1.lat, p1.lon, p2.lat, p2.lon);
+    const rightRad = ((brg + 90) % 360) * (Math.PI / 180);
+    const distDeg = 0.005; // approx 500m
+    return L.latLng(midLat + Math.cos(rightRad) * distDeg, midLon + Math.sin(rightRad) * distDeg);
+  }
+
+  private getWpDataBoxDefaultPos(wp: Waypoint): L.LatLng {
+    if (this.map) {
+      const radius = this.settings()?.waypointCircleRadius || 30;
+      const pt = this.map.latLngToLayerPoint([wp.lat, wp.lon]);
+      return this.map.layerPointToLatLng(pt.add([0, -(radius + 16)]));
+    }
+    return L.latLng(wp.lat + 0.003, wp.lon);
+  }
+
+  private attachWpDataBoxRotateHandle(marker: L.Marker, wpKey: string, wpIndex: number): void {
+    const bindHandle = () => {
+      const el = marker.getElement();
+      if (!el) return;
+      const handle = el.querySelector('.wp-databox-rotate-handle') as HTMLElement | null;
+      const container = el.querySelector('.wp-databox-container') as HTMLElement | null;
+      if (!handle || !container) return;
+
+      L.DomEvent.disableClickPropagation(handle);
+      L.DomEvent.disableScrollPropagation(handle);
+
+      const onStart = (e: MouseEvent | TouchEvent) => {
+        L.DomEvent.stopPropagation(e);
+        L.DomEvent.preventDefault(e);
+
+        marker.dragging?.disable();
+        this.map?.dragging?.disable();
+
+        const rect = container.getBoundingClientRect();
+        const centerX = rect.left + rect.width / 2;
+        const centerY = rect.top + rect.height / 2;
+
+        const handleRect = handle.getBoundingClientRect();
+        const handleCenterX = handleRect.left + handleRect.width / 2;
+        const handleCenterY = handleRect.top + handleRect.height / 2;
+
+        let activeRotation = this.wpDataBoxRotations.get(wpKey) ?? 0;
+        const currentHandleAngleDeg = Math.atan2(handleCenterY - centerY, handleCenterX - centerX) * (180 / Math.PI);
+        const baseHandleAngleDeg = currentHandleAngleDeg - activeRotation;
+
+        const onMove = (moveEv: MouseEvent | TouchEvent) => {
+          L.DomEvent.stopPropagation(moveEv);
+          const clientX = 'touches' in moveEv ? moveEv.touches[0].clientX : (moveEv as MouseEvent).clientX;
+          const clientY = 'touches' in moveEv ? moveEv.touches[0].clientY : (moveEv as MouseEvent).clientY;
+          const mouseAngleDeg = Math.atan2(clientY - centerY, clientX - centerX) * (180 / Math.PI);
+          let newRot = mouseAngleDeg - baseHandleAngleDeg;
+          newRot = ((newRot % 360) + 360) % 360;
+          activeRotation = Math.round(newRot);
+          container.style.transform = `rotate(${activeRotation}deg)`;
+        };
+
+        const onEnd = (endEv: MouseEvent | TouchEvent) => {
+          L.DomEvent.stopPropagation(endEv);
+          window.removeEventListener('mousemove', onMove);
+          window.removeEventListener('mouseup', onEnd);
+          window.removeEventListener('touchmove', onMove);
+          window.removeEventListener('touchend', onEnd);
+          this.wpDataBoxRotations.set(wpKey, activeRotation);
+          if (!this.readOnly()) {
+            marker.dragging?.enable();
+          }
+          this.map?.dragging?.enable();
+          const pos = marker.getLatLng();
+          this.wpDataBoxChanged.emit({
+            wpIndex,
+            lat: Number(pos.lat.toFixed(6)),
+            lon: Number(pos.lng.toFixed(6)),
+            rotation: activeRotation,
+          });
+        };
+
+        window.addEventListener('mousemove', onMove, { passive: false });
+        window.addEventListener('mouseup', onEnd);
+        window.addEventListener('touchmove', onMove, { passive: false });
+        window.addEventListener('touchend', onEnd);
+      };
+
+      handle.addEventListener('mousedown', onStart);
+      handle.addEventListener('touchstart', onStart, { passive: false });
+    };
+
+    marker.on('add', bindHandle);
+    setTimeout(bindHandle, 0);
+  }
+
+  private syncAnnotationsFromWaypoints(): void {
+    const wps = this.waypoints();
+    wps.forEach((wp, idx) => {
+      const wpKey = `${idx}_${wp.name}`;
+      if (wp.dataBoxPos && Number.isFinite(wp.dataBoxPos.lat) && Number.isFinite(wp.dataBoxPos.lon)) {
+        this.wpDataBoxPositions.set(wpKey, L.latLng(wp.dataBoxPos.lat, wp.dataBoxPos.lon));
+      }
+      if (wp.dataBoxRotation !== undefined && Number.isFinite(wp.dataBoxRotation)) {
+        this.wpDataBoxRotations.set(wpKey, wp.dataBoxRotation);
+      }
+      if (idx < wps.length - 1) {
+        const p2 = wps[idx + 1];
+        const legKey = `${idx}_${wp.name}_${p2.name}`;
+        if (wp.doghousePos && Number.isFinite(wp.doghousePos.lat) && Number.isFinite(wp.doghousePos.lon)) {
+          this.doghousePositions.set(legKey, L.latLng(wp.doghousePos.lat, wp.doghousePos.lon));
+        }
+        if (wp.doghouseRotation !== undefined && Number.isFinite(wp.doghouseRotation)) {
+          this.doghouseRotations.set(legKey, wp.doghouseRotation);
+        }
+      }
+    });
+  }
+
+  private formatEte(eteSec: number, zeroAsDash = false): string {
+    if (!isFinite(eteSec) || eteSec < 0) return '--:--';
+    if (eteSec === 0 && zeroAsDash) return '--:--';
+    const totalSec = Math.round(eteSec);
+    const m = Math.floor(totalSec / 60);
+    const s = totalSec % 60;
+    if (m >= 60) {
+      const h = Math.floor(m / 60);
+      const remM = m % 60;
+      return `${h}h${String(remM).padStart(2, '0')}m`;
+    }
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+}

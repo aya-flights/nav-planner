@@ -1,0 +1,341 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import * as L from 'leaflet';
+import { PlannerMap } from './planner-map';
+import { ISRAEL_CVFR_POINTS, ISRAEL_CVFR_ROUTES } from './cvfr-points';
+
+describe('PlannerMap', () => {
+  let component: PlannerMap;
+  let fixture: ComponentFixture<PlannerMap>;
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [PlannerMap],
+    }).compileComponents();
+
+    fixture = TestBed.createComponent(PlannerMap);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+  });
+
+  it('should create', () => {
+    expect(component).toBeTruthy();
+  });
+
+  it('should have loaded Israel CVFR reporting points dataset', () => {
+    expect(ISRAEL_CVFR_POINTS.length).toBeGreaterThan(20);
+    const mandatoryPoints = ISRAEL_CVFR_POINTS.filter(p => p.mandatory);
+    const optionalPoints = ISRAEL_CVFR_POINTS.filter(p => !p.mandatory);
+    const atcChangePoints = ISRAEL_CVFR_POINTS.filter(p => p.atcChange);
+
+    expect(mandatoryPoints.length).toBeGreaterThan(10);
+    expect(optionalPoints.length).toBeGreaterThan(5);
+    expect(atcChangePoints.length).toBeGreaterThan(5);
+
+    // Verify key points exist
+    expect(ISRAEL_CVFR_POINTS.find(p => p.id === 'KNTRY')).toBeDefined();
+    expect(ISRAEL_CVFR_POINTS.find(p => p.id === 'HADRA')).toBeDefined();
+    expect(ISRAEL_CVFR_POINTS.find(p => p.id === 'AFULA')).toBeDefined();
+
+    // Verify type field logic
+    const airports = ['LLBG', 'LLER', 'LLHZ', 'LLHA', 'LLIB'];
+    for (const airportId of airports) {
+      const pt = ISRAEL_CVFR_POINTS.find(p => p.id === airportId);
+      expect(pt?.type).toBe('airport');
+    }
+
+    const airfields = ['LLBO', 'LLBS', 'LLEY', 'LLFK', 'LLKS', 'LLMG', 'LLMR', 'LLMZ', 'LLNN', 'LLRS', 'LLSO', 'LLSV'];
+    for (const airfieldId of airfields) {
+      const pt = ISRAEL_CVFR_POINTS.find(p => p.id === airfieldId);
+      expect(pt?.type).toBe('airfield');
+    }
+
+    const nonLlPoints = ISRAEL_CVFR_POINTS.filter(p => !p.id.startsWith('LL'));
+    expect(nonLlPoints.every(p => p.type === '' || p.type === undefined)).toBe(true);
+
+    // Verify alt field
+    expect(ISRAEL_CVFR_POINTS.every(p => Array.isArray(p.alt))).toBe(true);
+    for (const pt of ISRAEL_CVFR_POINTS) {
+      expect(pt.alt.every(a => typeof a === 'number' && a > 0)).toBe(true);
+      if (pt.type === 'airport' || pt.type === 'airfield') {
+        expect(pt.alt.length).toBe(1);
+      } else {
+        expect(pt.alt.length).toBe(2);
+        expect(pt.alt[0]).toBeLessThanOrEqual(pt.alt[1]);
+      }
+    }
+
+    // Key airfield/airport circuit altitudes
+    expect(ISRAEL_CVFR_POINTS.find(p => p.id === 'LLHZ')?.alt).toEqual([800]);
+    expect(ISRAEL_CVFR_POINTS.find(p => p.id === 'LLHA')?.alt).toEqual([1000]);
+    expect(ISRAEL_CVFR_POINTS.find(p => p.id === 'LLIB')?.alt).toEqual([1700]);
+    expect(ISRAEL_CVFR_POINTS.find(p => p.id === 'LLER')?.alt).toEqual([1500]);
+    expect(ISRAEL_CVFR_POINTS.find(p => p.id === 'LLBG')?.alt).toEqual([1200]);
+
+    // Key route points directional separation altitudes
+    expect(ISRAEL_CVFR_POINTS.find(p => p.id === 'HADRA')?.alt).toEqual([1500, 2000]);
+    expect(ISRAEL_CVFR_POINTS.find(p => p.id === 'AFULA')?.alt).toEqual([2500, 3000]);
+  });
+
+  it('should have loaded Israel CVFR routes dataset', () => {
+    expect(ISRAEL_CVFR_ROUTES.length).toBeGreaterThan(50);
+    const first = ISRAEL_CVFR_ROUTES[0];
+    expect(first.from).toBeDefined();
+    expect(first.to).toBeDefined();
+    expect(first.path.length).toBeGreaterThanOrEqual(2);
+
+    const oneWayRoutes = ISRAEL_CVFR_ROUTES.filter(r => r.oneWay);
+    expect(oneWayRoutes.length).toBeGreaterThan(0);
+  });
+
+  it('should render compact, draggable aviation navigation doghouses without labels and with dashed leader lines', () => {
+    const waypoints = [
+      { name: 'LLHZ', lat: 32.18, lon: 34.83, altFt: 800 },
+      { name: 'HADRA', lat: 32.44, lon: 34.91, altFt: 2000 },
+      { name: 'LLHA', lat: 32.81, lon: 35.04, altFt: 1000 },
+    ];
+
+    fixture.componentRef.setInput('waypoints', waypoints);
+    fixture.detectChanges();
+
+    // Verify doghouses and leader lines rendered in doghouseLayerGroup
+    const doghouseLayerGroup = (component as any).doghouseLayerGroup as L.LayerGroup;
+    expect(doghouseLayerGroup).toBeDefined();
+
+    const layers = doghouseLayerGroup.getLayers();
+    const markers = layers.filter(l => l instanceof L.Marker) as L.Marker[];
+    const lines = layers.filter(l => l instanceof L.Polyline) as L.Polyline[];
+
+    expect(markers.length).toBe(2); // 3 waypoints = 2 legs = 2 doghouses
+    expect(lines.length).toBe(2);   // 2 leader lines connecting legs to doghouses
+
+    // Check leader line options
+    expect(lines[0].options.dashArray).toBe('4, 4');
+    expect(lines[0].options.color).toBe('#475569');
+
+    // Check first doghouse marker is draggable
+    const firstMarker = markers[0];
+    expect(firstMarker.options.draggable).toBe(true);
+
+    const icon = firstMarker.options.icon as L.DivIcon;
+    const html = icon.options.html as string;
+
+    // Verify compact size
+    expect(html).toContain('width="52"');
+    expect(html).toContain('height="72"');
+
+    // Verify labels are removed
+    expect(html).not.toContain('>HDG<');
+    expect(html).not.toContain('>ALT<');
+    expect(html).not.toContain('>DIST<');
+    expect(html).not.toContain('>ETE<');
+    expect(html).not.toContain('LEG 1');
+
+    // Verify Heading has no leading zero and includes degree symbol (with 5° MagVar: 15° True - 5 = 10° Magnetic)
+    expect(html).toContain('10°');
+    expect(html).not.toContain('010°');
+
+    // Verify Altitude without ALT label
+    expect(html).toContain("2,000'");
+
+    // Verify Distance without DIST label
+    expect(html).toContain('NM');
+
+    // Verify orange rotation handle in bottom right corner
+    expect(html).toContain('nav-doghouse-rotate-handle');
+    expect(html).toContain('fill="#f97316"');
+    expect(html).toContain('cx="48.5"');
+    expect(html).toContain('cy="68.5"');
+    // Default rotation aligns parallel with leg 1 heading (~15° True)
+    expect(html).toContain('transform: rotate(15deg);');
+  });
+
+  it('should render draggable waypoint databoxes with ETE, dashed leader lines, and rotation handles', () => {
+    const waypoints = [
+      { name: 'LLHZ', lat: 32.18, lon: 34.83, altFt: 800 },
+      { name: 'HADRA', lat: 32.44, lon: 34.91, altFt: 2000 },
+      { name: 'LLHA', lat: 32.81, lon: 35.04, altFt: 1000 },
+    ];
+
+    fixture.componentRef.setInput('waypoints', waypoints);
+    fixture.detectChanges();
+
+    const wpDataBoxLayerGroup = (component as any).wpDataBoxLayerGroup as L.LayerGroup;
+    expect(wpDataBoxLayerGroup).toBeDefined();
+
+    const layers = wpDataBoxLayerGroup.getLayers();
+    const markers = layers.filter(l => l instanceof L.Marker) as L.Marker[];
+    const lines = layers.filter(l => l instanceof L.Polyline) as L.Polyline[];
+
+    // 3 waypoints = 3 databox markers and 3 leader lines
+    expect(markers.length).toBe(3);
+    expect(lines.length).toBe(3);
+
+    // Leader lines have dashed styling
+    expect(lines[0].options.dashArray).toBe('3, 3');
+
+    // All databox markers must be draggable
+    expect(markers.every(m => m.options.draggable === true)).toBe(true);
+
+    // Origin waypoint (index 0) has ETE of 00:00, white background, and frame
+    const firstIcon = markers[0].options.icon as L.DivIcon;
+    const firstHtml = firstIcon.options.html as string;
+    expect(firstHtml).toContain('>LLHZ</span>');
+    expect(firstHtml).toContain('>(00:00)</span>');
+    expect(firstHtml).not.toContain('800 ft');
+    expect(firstHtml).toContain('background: #ffffff;');
+    expect(firstHtml).toContain('border: 1.6px solid');
+    expect(firstHtml).toContain('color: #0f172a;');
+    expect(firstHtml).toContain('color: #b45309;');
+    expect(firstHtml).toContain('wp-databox-rotate-handle');
+    expect(firstHtml).toContain('title="Drag to rotate"');
+
+    // Downstream waypoint has calculated cumulative ETE
+    const secondIcon = markers[1].options.icon as L.DivIcon;
+    const secondHtml = secondIcon.options.html as string;
+    expect(secondHtml).toContain('>HADRA</span>');
+    expect(secondHtml).toContain('class="wp-databox-ete"');
+    expect(secondHtml).not.toContain('2000 ft');
+    expect(secondHtml).toContain('wp-databox-rotate-handle');
+  });
+
+  it('should render waypoint circle marker with radius 30px (diameter 60px) by default and respond to settings', () => {
+    const waypoints = [
+      { name: 'LLHZ', lat: 32.18, lon: 34.83, altFt: 800 },
+    ];
+    fixture.componentRef.setInput('waypoints', waypoints);
+    fixture.detectChanges();
+
+    const wpMarkers = (component as any).wpMarkers as L.Marker[];
+    expect(wpMarkers.length).toBe(1);
+
+    const markerIcon = wpMarkers[0].options.icon as L.DivIcon;
+    expect(markerIcon.options.iconSize).toEqual([60, 60]);
+    expect(markerIcon.options.iconAnchor).toEqual([30, 30]);
+    expect(markerIcon.options.html).toContain('width: 60px; height: 60px;');
+
+    // Test updating setting with custom radius
+    fixture.componentRef.setInput('settings', {
+      ...component.settings(),
+      waypointCircleRadius: 40,
+    });
+    fixture.detectChanges();
+
+    const updatedMarkers = (component as any).wpMarkers as L.Marker[];
+    const updatedIcon = updatedMarkers[0].options.icon as L.DivIcon;
+    expect(updatedIcon.options.iconSize).toEqual([80, 80]);
+    expect(updatedIcon.options.iconAnchor).toEqual([40, 40]);
+    expect(updatedIcon.options.html).toContain('width: 80px; height: 80px;');
+  });
+
+  it('should position navigation doghouses on the right side of the leg (~50px) and oriented along the flight track by default', () => {
+    const waypoints = [
+      { name: 'LLHZ', lat: 32.18, lon: 34.83, altFt: 800 },
+      { name: 'HADRA', lat: 32.44, lon: 34.83, altFt: 2000 }, // Due North flight: heading 000
+    ];
+    fixture.componentRef.setInput('waypoints', waypoints);
+    fixture.detectChanges();
+
+    const doghouseLayerGroup = (component as any).doghouseLayerGroup as L.LayerGroup;
+    const markers = doghouseLayerGroup.getLayers().filter(l => l instanceof L.Marker) as L.Marker[];
+    expect(markers.length).toBe(1);
+
+    const markerPos = markers[0].getLatLng();
+    // For flight heading North, the right side is East (higher longitude)
+    expect(markerPos.lng).toBeGreaterThan(34.83);
+    const htmlNorth = (markers[0].options.icon as L.DivIcon).options.html as string;
+    expect(htmlNorth).toContain('transform: rotate(0deg);');
+
+    // Test North-to-South leg:
+    const southWaypoints = [
+      { name: 'HADRA', lat: 32.44, lon: 34.83, altFt: 2000 },
+      { name: 'LLHZ', lat: 32.18, lon: 34.83, altFt: 800 }, // Due South flight: heading 180
+    ];
+    fixture.componentRef.setInput('waypoints', southWaypoints);
+    fixture.detectChanges();
+
+    const southMarkers = doghouseLayerGroup.getLayers().filter(l => l instanceof L.Marker) as L.Marker[];
+    const southMarkerPos = southMarkers[0].getLatLng();
+    // For flight heading South, the right side relative to flight is West (lower longitude / left on screen)
+    expect(southMarkerPos.lng).toBeLessThan(34.83);
+    const htmlSouth = (southMarkers[0].options.icon as L.DivIcon).options.html as string;
+    // Rotation should be 180deg (upside down)
+    expect(htmlSouth).toContain('transform: rotate(180deg);');
+  });
+
+  it('should restore saved doghouse and waypoint databox position and rotation', () => {
+    const waypoints = [
+      {
+        name: 'LLHZ',
+        lat: 32.18,
+        lon: 34.83,
+        altFt: 800,
+        dataBoxPos: { lat: 32.185, lon: 34.835 },
+        dataBoxRotation: 45,
+        doghousePos: { lat: 32.31, lon: 34.89 },
+        doghouseRotation: 90,
+      },
+      {
+        name: 'HADRA',
+        lat: 32.44,
+        lon: 34.83,
+        altFt: 2000,
+      },
+    ];
+
+    fixture.componentRef.setInput('waypoints', waypoints);
+    fixture.detectChanges();
+
+    const doghouseLayerGroup = (component as any).doghouseLayerGroup as L.LayerGroup;
+    const dhMarker = doghouseLayerGroup.getLayers().find(l => l instanceof L.Marker) as L.Marker;
+    expect(dhMarker.getLatLng().lat).toBeCloseTo(32.31, 4);
+    expect(dhMarker.getLatLng().lng).toBeCloseTo(34.89, 4);
+    expect((dhMarker.options.icon as L.DivIcon).options.html).toContain('rotate(90deg)');
+
+    const wpDataBoxLayerGroup = (component as any).wpDataBoxLayerGroup as L.LayerGroup;
+    const dbMarkers = wpDataBoxLayerGroup.getLayers().filter(l => l instanceof L.Marker) as L.Marker[];
+    const firstDbMarker = dbMarkers[0];
+    expect(firstDbMarker.getLatLng().lat).toBeCloseTo(32.185, 4);
+    expect(firstDbMarker.getLatLng().lng).toBeCloseTo(34.835, 4);
+    expect((firstDbMarker.options.icon as L.DivIcon).options.html).toContain('rotate(45deg)');
+  });
+
+  it('should emit doghouseChanged and wpDataBoxChanged when positions/rotations change', () => {
+    const waypoints = [
+      { name: 'LLHZ', lat: 32.18, lon: 34.83, altFt: 800 },
+      { name: 'HADRA', lat: 32.44, lon: 34.83, altFt: 2000 },
+    ];
+    fixture.componentRef.setInput('waypoints', waypoints);
+    fixture.detectChanges();
+
+    let emittedDh: any = null;
+    component.doghouseChanged.subscribe(e => { emittedDh = e; });
+
+    let emittedDb: any = null;
+    component.wpDataBoxChanged.subscribe(e => { emittedDb = e; });
+
+    const doghouseLayerGroup = (component as any).doghouseLayerGroup as L.LayerGroup;
+    const dhMarker = doghouseLayerGroup.getLayers().find(l => l instanceof L.Marker) as L.Marker;
+    dhMarker.setLatLng([32.32, 34.90]);
+    dhMarker.fire('dragend');
+
+    expect(emittedDh).toEqual({
+      legIndex: 0,
+      lat: 32.32,
+      lon: 34.9,
+      rotation: 0,
+    });
+
+    const wpDataBoxLayerGroup = (component as any).wpDataBoxLayerGroup as L.LayerGroup;
+    const dbMarkers = wpDataBoxLayerGroup.getLayers().filter(l => l instanceof L.Marker) as L.Marker[];
+    const firstDb = dbMarkers[0];
+    firstDb.setLatLng([32.19, 34.84]);
+    firstDb.fire('dragend');
+
+    expect(emittedDb).toEqual({
+      wpIndex: 0,
+      lat: 32.19,
+      lon: 34.84,
+      rotation: 0,
+    });
+  });
+});

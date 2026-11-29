@@ -35,11 +35,63 @@ const vsiA = (fpm: number) => 270 + clamp(fpm, -2000, 2000) * 0.085;
   <path [attr.d]="'M0 -400 H1600 V' + top() + ' H0 Z M0 -400 H-20 L190 520 H0 Z M1600 -400 H1620 L1410 520 H1600 Z'" fill="#202224" />
   <path d="M0 515 Q800 465 1600 515 V900 H0 Z" fill="#17181a" />
   <path d="M0 540 Q800 500 1600 540 V900 H0 Z" fill="#45484c" />
-  <!-- glareshield-mounted standby compass (clear of top controls and never cropped on wide screens) -->
-  <g transform="translate(800 448)">
-    <rect x="-5" y="34" width="10" height="14" fill="#111" />
-    <rect x="-36" y="0" width="72" height="36" rx="6" fill="#111" stroke="#333" stroke-width="2" />
-    <text class="lcd" x="0" y="24" text-anchor="middle" fill="#fff">{{ compass() }}</text>
+  <!-- glareshield-mounted standby whiskey compass (authentic GA style) -->
+  <g id="whiskey-compass" transform="translate(800 435)">
+    <!-- Mounting pedestal / bracket to the dashboard -->
+    <path d="M-8 62 L-5 46 H5 L8 62 Z" fill="#181818" stroke="#0a0a0a" stroke-width="1" />
+    <rect x="-14" y="60" width="28" height="4" rx="1.5" fill="#2a2a2a" stroke="#111" stroke-width="1" />
+    <circle cx="-9" cy="62" r="1.2" fill="#555" />
+    <circle cx="9" cy="62" r="1.2" fill="#555" />
+
+    <!-- External casing / bezel -->
+    <rect x="-44" y="0" width="88" height="50" rx="8" fill="#1c1d20" stroke="#373a40" stroke-width="2.5" />
+    <rect x="-41" y="3" width="82" height="44" rx="6" fill="#111214" stroke="#000" stroke-width="1.5" />
+
+    <!-- Deviation correction card holder at bottom of compass -->
+    <rect x="-30" y="40" width="60" height="7.5" rx="1" fill="#e2e0d8" stroke="#222" stroke-width="0.8" />
+    <text x="0" y="46" font-size="5" font-weight="700" text-anchor="middle" fill="#222" letter-spacing="1">FOR  N  30  60  E 120 150</text>
+
+    <!-- Liquid chamber aperture / lens opening -->
+    <clipPath id="compass-lens-clip">
+      <rect x="-36" y="6" width="72" height="32" rx="4" />
+    </clipPath>
+
+    <!-- Liquid chamber background -->
+    <g clip-path="url(#compass-lens-clip)">
+      <!-- Fluid depth gradient: dark kerosene fluid tone -->
+      <rect x="-36" y="6" width="72" height="32" fill="#0c1017" />
+      <path d="M-36 6 H36 V16 Q0 19 -36 16 Z" fill="#161f2c" opacity="0.6" />
+
+      <!-- Rotating Compass Card: 5° per 3.2px, seamless wraparound -->
+      <g [attr.transform]="'translate(' + compassTapeOffset() + ' 23)'">
+        @for (item of compassTape; track $index) {
+          <g [attr.transform]="'translate(' + item.x + ' 0)'">
+            @if (item.isMajor) {
+              <line y1="-12" y2="1" stroke="#ffffff" stroke-width="1.6" stroke-linecap="square" />
+              <text y="-3" font-size="10" font-weight="800" text-anchor="middle" [attr.fill]="item.isCardinal ? '#ffffff' : '#e2e8f0'" font-family="system-ui, -apple-system, sans-serif">{{ item.text }}</text>
+            } @else if (item.isSemi) {
+              <line y1="-9" y2="-1" stroke="#ffffff" stroke-width="1.2" stroke-linecap="square" />
+            } @else {
+              <line y1="-6" y2="-2" stroke="#94a3b8" stroke-width="0.9" stroke-linecap="square" />
+            }
+          </g>
+        }
+      </g>
+
+      <!-- Glass reflection and convex curved lens highlights -->
+      <ellipse cx="0" cy="8" rx="32" ry="5" fill="#ffffff" opacity="0.15" />
+      <path d="M-34 8 Q0 12 34 8 Q0 24 -34 8 Z" fill="#ffffff" opacity="0.06" />
+
+      <!-- Vertical Lubber Line (fixed red pointer in the center of the window) -->
+      <line x1="0" y1="6" x2="0" y2="38" stroke="#ef4444" stroke-width="1.8" />
+      <line x1="-0.5" y1="6" x2="-0.5" y2="38" stroke="#ff7878" stroke-width="0.6" />
+      <polygon points="-2.5,7 2.5,7 0,11" fill="#ef4444" />
+      <polygon points="-2.5,37 2.5,37 0,33" fill="#ef4444" />
+    </g>
+
+    <!-- Glass lens border / inner bezel highlight -->
+    <rect x="-36" y="6" width="72" height="32" rx="4" fill="none" stroke="#475569" stroke-width="1.2" opacity="0.6" />
+    <rect x="-37" y="5" width="74" height="34" rx="5" fill="none" stroke="#000000" stroke-width="1" opacity="0.8" />
   </g>
 
   <!-- Airspeed -->
@@ -190,4 +242,39 @@ export class CockpitPanel {
 
   protected compass = () => String(Math.round(this.state().heading) % 360 || 360).padStart(3, '0');
   protected fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+  // Authentic GA standby magnetic (whiskey) compass card tape
+  // Scale: 1 degree = 1.6 px (so 360 deg = 576 px). 180° span visible around current heading.
+  protected readonly compassScale = 1.6;
+  protected readonly compassTape = (() => {
+    // Generate tick items from -180 to 540 deg to allow seamless wraparound
+    const items: { x: number; isMajor: boolean; isSemi: boolean; isCardinal: boolean; text: string }[] = [];
+    for (let deg = -180; deg <= 540; deg += 5) {
+      const normDeg = ((deg % 360) + 360) % 360;
+      const isMajor = normDeg % 30 === 0;
+      const isSemi = !isMajor && normDeg % 10 === 0;
+      let text = '';
+      let isCardinal = false;
+      if (isMajor) {
+        if (normDeg === 0) { text = 'N'; isCardinal = true; }
+        else if (normDeg === 90) { text = 'E'; isCardinal = true; }
+        else if (normDeg === 180) { text = 'S'; isCardinal = true; }
+        else if (normDeg === 270) { text = 'W'; isCardinal = true; }
+        else { text = String(normDeg / 10); }
+      }
+      items.push({
+        x: deg * 1.6,
+        isMajor,
+        isSemi,
+        isCardinal,
+        text,
+      });
+    }
+    return items;
+  })();
+
+  protected compassTapeOffset = () => {
+    const hdg = ((this.state().heading % 360) + 360) % 360;
+    return -hdg * this.compassScale;
+  };
 }

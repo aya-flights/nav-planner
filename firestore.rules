@@ -1,0 +1,160 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures:
+//
+// Collection: plans
+// Document ID: {planId}
+// Fields:
+//   - name: string (required, 1-100 chars) - Flight plan name
+//   - description: string (optional, 0-500 chars) - Detailed description of the flight plan
+//   - authorName: string (required, 1-100 chars) - Display name of the plan author
+//   - authorEmail: string (optional, valid email format, max 100 chars) - Contact email of the author
+//   - ownerUid: string (required, immutable) - Creator's Firebase Auth UID
+//   - createdAt: timestamp (required, immutable) - Creation timestamp
+//   - updatedAt: timestamp (required) - Last modification timestamp
+//   - isPublic: bool (required) - Visibility flag for public listings
+//   - speeds: map (required) - Aircraft speed configuration:
+//       - cruiseKt: number (required, 0-500)
+//       - climbKt: number (required, 0-500)
+//   - wind: map (required) - Wind configuration:
+//       - dirDeg: number (required, 0-360)
+//       - kt: number (required, 0-200)
+//   - waypoints: list of maps (required, max 100 items) - Ordered route waypoints:
+//       - name: string (required, 1-100 chars)
+//       - lat: number (required, -90 to 90)
+//       - lon: number (required, -180 to 180)
+//       - altFt: number (required, 0 to 60000)
+//       - groundFt: number (optional, -2000 to 30000)
+//       - runways: list of numbers (optional, max 20 items)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default deny all reads and writes across the database
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if user is the document owner based on the ownerUid field
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.ownerUid;
+    }
+
+    // Validate email format and length
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() >= 3 &&
+        email.size() <= 100 &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // Verify specified immutable fields have not been changed
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate speeds map
+    function isValidSpeeds(speeds) {
+      return speeds is map &&
+        speeds.keys().hasAll(['cruiseKt', 'climbKt']) &&
+        speeds.keys().hasOnly(['cruiseKt', 'climbKt']) &&
+        speeds.cruiseKt is number && speeds.cruiseKt >= 0 && speeds.cruiseKt <= 500 &&
+        speeds.climbKt is number && speeds.climbKt >= 0 && speeds.climbKt <= 500;
+    }
+
+    // Validate wind map
+    function isValidWind(wind) {
+      return wind is map &&
+        wind.keys().hasAll(['dirDeg', 'kt']) &&
+        wind.keys().hasOnly(['dirDeg', 'kt']) &&
+        wind.dirDeg is number && wind.dirDeg >= 0 && wind.dirDeg <= 360 &&
+        wind.kt is number && wind.kt >= 0 && wind.kt <= 200;
+    }
+
+    // Validate an individual waypoint map
+    function isValidWaypoint(wp) {
+      return wp is map &&
+        wp.keys().hasAll(['name', 'lat', 'lon', 'altFt']) &&
+        wp.keys().hasOnly(['name', 'lat', 'lon', 'altFt', 'groundFt', 'runways']) &&
+        wp.name is string && wp.name.size() >= 1 && wp.name.size() <= 100 &&
+        wp.lat is number && wp.lat >= -90 && wp.lat <= 90 &&
+        wp.lon is number && wp.lon >= -180 && wp.lon <= 180 &&
+        wp.altFt is number && wp.altFt >= 0 && wp.altFt <= 60000 &&
+        (!('groundFt' in wp) || (wp.groundFt is number && wp.groundFt >= -2000 && wp.groundFt <= 30000)) &&
+        (!('runways' in wp) || (wp.runways is list && wp.runways.size() <= 20));
+    }
+
+    // Validate the waypoints array
+    function isValidWaypoints(waypoints) {
+      return waypoints is list &&
+        waypoints.size() <= 100 &&
+        (waypoints.size() == 0 || isValidWaypoint(waypoints[0]));
+    }
+
+    // ===============================================================
+    // Domain Validator (Validator Function Pattern)
+    // Used in BOTH create and update operations to avoid update bypasses
+    // ===============================================================
+
+    function isValidPlan(data) {
+      return data.keys().hasAll(['name', 'authorName', 'ownerUid', 'createdAt', 'updatedAt', 'isPublic', 'speeds', 'wind', 'waypoints']) &&
+        data.keys().hasOnly(['name', 'description', 'authorName', 'authorEmail', 'ownerUid', 'createdAt', 'updatedAt', 'isPublic', 'speeds', 'wind', 'waypoints']) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 500)) &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100 &&
+        (!('authorEmail' in data) || isValidEmail(data.authorEmail)) &&
+        data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.isPublic is bool &&
+        isValidSpeeds(data.speeds) &&
+        isValidWind(data.wind) &&
+        isValidWaypoints(data.waypoints);
+    }
+
+    // ===============================================================
+    // Collection Rules: plans
+    // ===============================================================
+
+    match /plans/{planId} {
+      // GET: Anyone can read a plan by planId, allowing shared URL recipients
+      // (authenticated or unauthenticated) to review the plan in read-only mode.
+      allow get: if true;
+
+      // LIST: Authenticated users can query their own plans or public plans.
+      allow list: if isAuthenticated() &&
+        (resource.data.ownerUid == request.auth.uid || resource.data.isPublic == true);
+
+      // CREATE: Authenticated users can create plans where ownerUid matches their auth UID.
+      allow create: if isAuthenticated() &&
+        request.resource.data.ownerUid == request.auth.uid &&
+        isValidPlan(request.resource.data);
+
+      // UPDATE: Only the document owner can update their plan.
+      // ownerUid and createdAt are strictly immutable.
+      allow update: if isDocOwner() &&
+        areImmutableFieldsUnchanged(['ownerUid', 'createdAt']) &&
+        request.resource.data.ownerUid == resource.data.ownerUid &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        isValidPlan(request.resource.data);
+
+      // DELETE: Only the document owner can delete their plan.
+      allow delete: if isDocOwner();
+    }
+  }
+}

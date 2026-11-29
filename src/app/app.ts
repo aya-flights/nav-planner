@@ -1,4 +1,5 @@
-import { AfterViewInit, Component, ElementRef, HostListener, OnDestroy, computed, signal, viewChild } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, HostListener, OnDestroy, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { SlicePipe } from '@angular/common';
 import {
   Cartesian2, Cartesian3, Cartographic, Color, Entity, HeightReference, ImageryLayer, Ion, JulianDate, LabelStyle,
   Math as CMath, OpenStreetMapImageryProvider, PerspectiveFrustum, ScreenSpaceEventHandler,
@@ -8,13 +9,27 @@ import { egm96ToEllipsoid, ellipsoidToEgm96 } from 'egm96-universal';
 import { environment } from '../environments/environment';
 import { CockpitPanel, NavInfo } from './cockpit-panel';
 import { MovingMap } from './moving-map';
+import { PlannerMap } from './planner-map';
+import { AuthService } from './auth.service';
+import { PlanService } from './plan.service';
+import { NavigationPlan } from './plan.model';
 import {
-  DEFAULT_SPEEDS, DEFAULT_WIND, FlightState, Speeds, Wind,
+  DEFAULT_PLANNER_SETTINGS,
+  PlannerSettings,
+  loadPlannerSettings,
+  savePlannerSettings,
+  DashStyle,
+  LayerSettings,
+  loadLayerSettings,
+  saveLayerSettings,
+} from './planner-settings';
+import {
+  DEFAULT_SPEEDS, DEFAULT_WIND, DEFAULT_MAG_VAR_DEG, FlightState, Speeds, Wind,
   buildTrajectory, describeApproach, describeLegs, distanceM, sampleAt,
 } from './flight';
 import {
-  AIRPORTS, CLIMB_RANGE, CRUISE_RANGE, DEFAULT_ROUTE, WIND_KT_RANGE, Waypoint,
-  loadRoute, loadSpeeds, loadWind, parseRouteFile, saveRoute, setSpeed, setWind,
+  AIRPORTS, CLIMB_RANGE, CRUISE_RANGE, WIND_KT_RANGE, MAG_VAR_RANGE, Waypoint,
+  loadRoute, loadSpeeds, loadWind, loadMagVar, setMagVar, parseRouteFile, resolveCodeToWaypoint, saveRoute, setSpeed, setWind,
 } from './route';
 
 const FT = 3.28084;
@@ -29,15 +44,21 @@ interface StatusMsg { text: string; kind: 'info' | 'error'; }
 
 @Component({
   selector: 'app-root',
-  imports: [CockpitPanel, MovingMap],
+  imports: [CockpitPanel, MovingMap, PlannerMap, SlicePipe],
   templateUrl: './app.html',
   styleUrl: './app.css',
 })
 export class App implements AfterViewInit, OnDestroy {
   private globe = viewChild.required<ElementRef<HTMLDivElement>>('globe');
   private clearDialog = viewChild<ElementRef<HTMLDialogElement>>('clearDialog');
+  private saveDialog = viewChild<ElementRef<HTMLDialogElement>>('saveDialog');
+  private shareDialog = viewChild<ElementRef<HTMLDialogElement>>('shareDialog');
+  private newPlanDialog = viewChild<ElementRef<HTMLDialogElement>>('newPlanDialog');
   private shortcutsPopover = viewChild<ElementRef<HTMLDivElement>>('shortcutsPopover');
   private viewer!: Viewer;
+
+  protected readonly auth = inject(AuthService);
+  protected readonly planService = inject(PlanService);
 
   protected readonly hasToken = !!environment.cesiumToken;
   protected readonly supportsPopover = typeof HTMLElement !== 'undefined' && Object.hasOwn(HTMLElement.prototype, 'popover');
@@ -53,11 +74,99 @@ export class App implements AfterViewInit, OnDestroy {
   protected readonly status = signal<StatusMsg | null>(null);
   protected readonly speeds = signal<Speeds>(loadSpeeds(DEFAULT_SPEEDS));
   protected readonly wind = signal<Wind>(loadWind(DEFAULT_WIND));
+  protected readonly magVar = signal<number>(loadMagVar(DEFAULT_MAG_VAR_DEG));
+  protected readonly activeTab = signal<'plans' | 'route' | 'layers' | 'info' | 'settings'>('plans');
+  protected readonly plannerSettings = signal<PlannerSettings>(loadPlannerSettings());
+
+  // Plan & Auth state
+  protected readonly readOnly = signal<boolean>(false);
+  protected readonly activePlan = signal<NavigationPlan | null>(null);
+  protected readonly currentLocalPlanName = signal<string>('Plan 1');
+  protected readonly userPlans = signal<NavigationPlan[]>([]);
+  protected readonly loadingPlans = signal<boolean>(false);
+  protected readonly savingPlan = signal<boolean>(false);
+  protected readonly planNameInput = signal<string>('');
+  protected readonly planDescInput = signal<string>('');
+  protected readonly planIsPublic = signal<boolean>(true);
+  protected readonly isSaveAs = signal<boolean>(false);
+  protected readonly sharePlanId = signal<string>('');
+  protected readonly shareCopied = signal<boolean>(false);
+
+  // New Plan modal state
+  protected readonly newPlanNameInput = signal<string>('Plan 1');
+  protected readonly newPlanCodesInput = signal<string>('');
+  protected readonly newPlanError = signal<string | null>(null);
+  protected readonly shareUrl = computed(() => {
+    const id = this.sharePlanId() || this.activePlan()?.id;
+    if (!id || typeof window === 'undefined') return '';
+    return `${window.location.origin}${window.location.pathname}?plan=${id}`;
+  });
+
+  constructor() {
+    effect(() => {
+      const user = this.auth.currentUser();
+      if (user) {
+        this.loadUserPlans();
+        const current = this.activePlan();
+        if (current && current.ownerUid === user.uid) {
+          this.readOnly.set(false);
+        }
+      }
+    });
+  }
+
+  // Layers state
+  protected readonly baseLayerOptions = [
+    'Google Terrain',
+    'Google Satellite',
+    'Google Hybrid',
+    'Google Maps',
+    'OpenStreetMap',
+  ];
+  private readonly initialLayers = loadLayerSettings();
+  protected readonly activeBaseLayer = signal<string>(this.initialLayers.activeBaseLayer);
+  protected readonly showIsraelCvfrPoints = signal<boolean>(this.initialLayers.showIsraelCvfrPoints);
+  protected readonly showIsraelCvfrRoutes = signal<boolean>(this.initialLayers.showIsraelCvfrRoutes);
+  protected readonly showNavDoghouses = signal<boolean>(this.initialLayers.showNavDoghouses);
+  protected readonly showWaypointDataBoxes = signal<boolean>(this.initialLayers.showWaypointDataBoxes ?? true);
+
+  protected setBaseLayer(layer: string): void {
+    this.activeBaseLayer.set(layer);
+    this.saveCurrentLayers();
+  }
+
+  protected setOverlayLayer(key: 'showIsraelCvfrPoints' | 'showIsraelCvfrRoutes' | 'showNavDoghouses' | 'showWaypointDataBoxes', val: boolean): void {
+    this[key].set(val);
+    this.saveCurrentLayers();
+  }
+
+  private saveCurrentLayers(): void {
+    saveLayerSettings({
+      activeBaseLayer: this.activeBaseLayer(),
+      showIsraelCvfrPoints: this.showIsraelCvfrPoints(),
+      showIsraelCvfrRoutes: this.showIsraelCvfrRoutes(),
+      showNavDoghouses: this.showNavDoghouses(),
+      showWaypointDataBoxes: this.showWaypointDataBoxes(),
+    });
+  }
+
+  protected updatePlannerSetting<K extends keyof PlannerSettings>(key: K, val: PlannerSettings[K]): void {
+    const updated = { ...this.plannerSettings(), [key]: val };
+    this.plannerSettings.set(updated);
+    savePlannerSettings(updated);
+  }
+
+  protected resetSettingsToDefault(): void {
+    this.plannerSettings.set({ ...DEFAULT_PLANNER_SETTINGS });
+    savePlannerSettings(this.plannerSettings());
+  }
+
   protected readonly cruiseRange = CRUISE_RANGE;
   protected readonly climbRange = CLIMB_RANGE;
   protected readonly windKtRange = WIND_KT_RANGE;
+  protected readonly magVarRange = MAG_VAR_RANGE;
   protected readonly trajectory = computed(() => buildTrajectory(this.waypoints(), this.speeds(), this.wind()));
-  protected readonly legs = computed(() => describeLegs(this.waypoints(), this.speeds(), this.wind()));
+  protected readonly legs = computed(() => describeLegs(this.waypoints(), this.speeds(), this.wind(), this.magVar()));
   protected readonly approach = computed(() => describeApproach(this.waypoints(), this.wind()));
   protected readonly duration = computed(() => this.trajectory().at(-1)?.t ?? 0);
   protected readonly totalNm = computed(() => {
@@ -167,25 +276,74 @@ export class App implements AfterViewInit, OnDestroy {
     h.setInputAction(() => this.onLeftUp(), ScreenSpaceEventType.LEFT_UP);
     h.setInputAction((e: ScreenSpaceEventHandler.MotionEvent) => this.onMouseMove(e), ScreenSpaceEventType.MOUSE_MOVE);
 
-    const dlg = this.clearDialog()?.nativeElement;
-    if (dlg && !('closedBy' in HTMLDialogElement.prototype)) {
-      let pressedOutside = false;
-      const outside = (e: PointerEvent) => {
-        const r = dlg.getBoundingClientRect();
-        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
-      };
-      dlg.addEventListener('pointerdown', (e) => { pressedOutside = outside(e); });
-      dlg.addEventListener('pointerup', (e) => { if (pressedOutside && outside(e)) dlg.close(); });
-    }
+    const attachOutside = (d?: HTMLDialogElement) => {
+      if (d && !('closedBy' in HTMLDialogElement.prototype)) {
+        let pressedOutside = false;
+        const outside = (e: PointerEvent) => {
+          const r = d.getBoundingClientRect();
+          return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+        };
+        d.addEventListener('pointerdown', (e) => { pressedOutside = outside(e); });
+        d.addEventListener('pointerup', (e) => { if (pressedOutside && outside(e)) d.close(); });
+      }
+    };
+
+    attachOutside(this.clearDialog()?.nativeElement);
+    attachOutside(this.saveDialog()?.nativeElement);
+    attachOutside(this.shareDialog()?.nativeElement);
 
     v.scene.preRender.addEventListener(() => this.frame());
     this.draw();
     this.refreshTerrainProfile();
     this.overview();
+
+    // Check for shared plan in URL query params (?plan=<id>)
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const planId = params.get('plan');
+      if (planId) {
+        this.loadPlanFromUrl(planId);
+      }
+    }
   }
 
   ngOnDestroy() {
     this.viewer?.destroy();
+  }
+
+  protected onPlannerWpMoved(evt: { index: number; lat: number; lon: number }) {
+    if (this.readOnly()) return;
+    const wps = [...this.waypoints()];
+    if (!wps[evt.index]) return;
+    this.pushHistory(this.waypoints());
+    wps[evt.index] = { ...wps[evt.index], lat: evt.lat, lon: evt.lon };
+    this.update(wps);
+  }
+
+  protected onDoghouseChanged(evt: { legIndex: number; lat: number; lon: number; rotation: number }) {
+    if (this.readOnly()) return;
+    const wps = [...this.waypoints()];
+    if (!wps[evt.legIndex]) return;
+    this.pushHistory(this.waypoints());
+    wps[evt.legIndex] = {
+      ...wps[evt.legIndex],
+      doghousePos: { lat: evt.lat, lon: evt.lon },
+      doghouseRotation: evt.rotation,
+    };
+    this.update(wps);
+  }
+
+  protected onWpDataBoxChanged(evt: { wpIndex: number; lat: number; lon: number; rotation: number }) {
+    if (this.readOnly()) return;
+    const wps = [...this.waypoints()];
+    if (!wps[evt.wpIndex]) return;
+    this.pushHistory(this.waypoints());
+    wps[evt.wpIndex] = {
+      ...wps[evt.wpIndex],
+      dataBoxPos: { lat: evt.lat, lon: evt.lon },
+      dataBoxRotation: evt.rotation,
+    };
+    this.update(wps);
   }
 
   private pickGround(pos: Cartesian2) {
@@ -203,6 +361,7 @@ export class App implements AfterViewInit, OnDestroy {
       this.look.dragging = true;
       return;
     }
+    if (this.readOnly()) return;
     const picked = this.viewer.scene.pick(pos);
     const idx = picked?.id ? this.wpEntities.indexOf(picked.id) : -1;
     if (idx >= 0) {
@@ -238,7 +397,7 @@ export class App implements AfterViewInit, OnDestroy {
       this.lookOffset.set(Math.abs(this.look.yaw) > 0.5 || Math.abs(this.look.pitch) > 0.5);
       return;
     }
-    if (this.dragWpIdx === null) return;
+    if (this.readOnly() || this.dragWpIdx === null) return;
     const pt = this.pickGround(e.endPosition);
     if (!pt) return;
     const wps = [...this.waypoints()];
@@ -248,7 +407,7 @@ export class App implements AfterViewInit, OnDestroy {
   }
 
   private onClick(pos: Cartesian2) {
-    if (this.mode() !== 'plan' || !this.mapClickAdd() || performance.now() - this.lastWpInteractMs < 150) return;
+    if (this.readOnly() || this.mode() !== 'plan' || !this.mapClickAdd() || performance.now() - this.lastWpInteractMs < 150) return;
     const picked = this.viewer.scene.pick(pos);
     if (picked?.id && this.wpEntities.includes(picked.id)) return;
     const pt = this.pickGround(pos);
@@ -356,6 +515,7 @@ export class App implements AfterViewInit, OnDestroy {
   }
 
   private overview() {
+    if (!this.viewer) return;
     (this.viewer.camera.frustum as PerspectiveFrustum).fov = CMath.toRadians(60);
     if (this.waypoints().length > 1) this.viewer.zoomTo(this.viewer.entities);
     else this.viewer.camera.setView({ destination: Cartesian3.fromDegrees(35.0, 31.4, 550000) });
@@ -370,6 +530,7 @@ export class App implements AfterViewInit, OnDestroy {
   }
 
   protected update(wps: Waypoint[], record = true) {
+    if (this.readOnly()) return;
     if (record) this.pushHistory(this.waypoints());
     this.waypoints.set(wps);
     saveRoute(wps);
@@ -378,6 +539,7 @@ export class App implements AfterViewInit, OnDestroy {
   }
 
   protected undo() {
+    if (this.readOnly()) return;
     const h = this.history();
     if (!h.length) return;
     const prev = h[h.length - 1];
@@ -387,11 +549,12 @@ export class App implements AfterViewInit, OnDestroy {
   }
 
   protected requestClear() {
-    if (!this.waypoints().length) return;
+    if (this.readOnly() || !this.waypoints().length) return;
     this.clearDialog()?.nativeElement.showModal();
   }
 
   protected onClearDialogClose() {
+    if (this.readOnly()) return;
     const dlg = this.clearDialog()?.nativeElement;
     if (!dlg) return;
     const confirmed = dlg.returnValue === 'confirm';
@@ -402,13 +565,8 @@ export class App implements AfterViewInit, OnDestroy {
     }
   }
 
-  protected resetDefault() {
-    this.update(DEFAULT_ROUTE);
-    this.overview();
-    this.notify('Restored default route');
-  }
-
   protected edit(i: number, key: 'name' | 'altFt', value: string) {
+    if (this.readOnly()) return;
     const wps = [...this.waypoints()];
     if (key === 'altFt') {
       const n = Number(value);
@@ -419,20 +577,30 @@ export class App implements AfterViewInit, OnDestroy {
   }
 
   protected editSpeed(key: keyof Speeds, input: HTMLInputElement) {
+    if (this.readOnly()) return;
     this.speeds.set(setSpeed(this.speeds(), key, input.value));
     input.value = String(this.speeds()[key]); // show the clamped value
   }
 
   protected editWind(key: keyof Wind, input: HTMLInputElement) {
+    if (this.readOnly()) return;
     this.wind.set(setWind(this.wind(), key, input.value));
     input.value = String(this.wind()[key]);
   }
 
+  protected editMagVar(input: HTMLInputElement) {
+    if (this.readOnly()) return;
+    this.magVar.set(setMagVar(input.value, this.magVar()));
+    input.value = String(this.magVar());
+  }
+
   protected remove(i: number) {
+    if (this.readOnly()) return;
     this.update(this.waypoints().filter((_, j) => j !== i));
   }
 
   protected move(i: number, d: number) {
+    if (this.readOnly()) return;
     const wps = [...this.waypoints()], j = i + d;
     if (j < 0 || j >= wps.length) return;
     [wps[i], wps[j]] = [wps[j], wps[i]];
@@ -440,6 +608,7 @@ export class App implements AfterViewInit, OnDestroy {
   }
 
   protected insertBetween(i: number) {
+    if (this.readOnly()) return;
     const wps = [...this.waypoints()], a = wps[i], b = wps[i + 1];
     if (!a || !b) return;
     const mid: Waypoint = {
@@ -450,12 +619,6 @@ export class App implements AfterViewInit, OnDestroy {
     };
     wps.splice(i + 1, 0, mid);
     this.update(wps);
-  }
-
-  protected addAirport(sel: HTMLSelectElement) {
-    const a = AIRPORTS[Number(sel.value)];
-    sel.value = '';
-    if (a) this.update([...this.waypoints(), a]);
   }
 
   protected isLow = (w: Waypoint) => w.groundFt !== undefined && w.altFt - w.groundFt < 1000;
@@ -470,6 +633,7 @@ export class App implements AfterViewInit, OnDestroy {
   }
 
   protected async importRoute(input: HTMLInputElement) {
+    if (this.readOnly()) return;
     const file = input.files?.[0];
     input.value = '';
     if (!file) return;
@@ -481,6 +645,284 @@ export class App implements AfterViewInit, OnDestroy {
       this.notify(`Imported ${waypoints.length} waypoints from ${file.name}`);
     } catch (e) {
       this.notify(`Could not import route: ${(e as Error).message}`, 'error');
+    }
+  }
+
+  // --- Auth & Cloud Plan Management Methods ---
+
+  protected async login() {
+    try {
+      await this.auth.loginWithGoogle();
+      this.notify('Signed in successfully');
+    } catch (err: any) {
+      this.notify(`Sign-in failed: ${err?.message || err}`, 'error');
+    }
+  }
+
+  protected async logout() {
+    try {
+      await this.auth.logout();
+      this.userPlans.set([]);
+      if (this.activePlan()) {
+        this.readOnly.set(true);
+      }
+      this.notify('Signed out');
+    } catch (err: any) {
+      this.notify(`Sign-out failed: ${err?.message || err}`, 'error');
+    }
+  }
+
+  protected async loadUserPlans() {
+    const uid = this.auth.uid();
+    if (!uid) return;
+    this.loadingPlans.set(true);
+    try {
+      const plans = await this.planService.listUserPlans(uid);
+      this.userPlans.set(plans);
+    } catch (err: any) {
+      console.error('Failed to load user plans', err);
+    } finally {
+      this.loadingPlans.set(false);
+    }
+  }
+
+  protected async loadPlanFromUrl(id: string) {
+    this.loadingPlans.set(true);
+    try {
+      const plan = await this.planService.getPlan(id);
+      if (!plan) {
+        this.notify('Plan not found or could not be loaded', 'error');
+        return;
+      }
+      this.applyPlan(plan);
+      this.notify(`Loaded shared plan: "${plan.name}"`);
+    } catch (err: any) {
+      this.notify(`Failed to load plan: ${err?.message || err}`, 'error');
+    } finally {
+      this.loadingPlans.set(false);
+    }
+  }
+
+  protected applyPlan(plan: NavigationPlan) {
+    this.activePlan.set(plan);
+    this.currentLocalPlanName.set(plan.name);
+    const currentUid = this.auth.uid();
+    const isOwner = !!currentUid && plan.ownerUid === currentUid;
+    this.readOnly.set(!isOwner);
+    this.waypoints.set(plan.waypoints);
+    if (plan.speeds) this.speeds.set(plan.speeds);
+    if (plan.wind) this.wind.set(plan.wind);
+    saveRoute(plan.waypoints);
+    this.draw();
+    this.refreshTerrainProfile();
+    this.overview();
+  }
+
+  protected loadPlan(plan: NavigationPlan) {
+    this.applyPlan(plan);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      if (plan.id) {
+        url.searchParams.set('plan', plan.id);
+      } else {
+        url.searchParams.delete('plan');
+      }
+      window.history.replaceState({}, '', url.toString());
+    }
+    this.activeTab.set('route');
+    this.notify(`Loaded plan: "${plan.name}"`);
+  }
+
+  protected forkPlan() {
+    const cur = this.activePlan();
+    this.readOnly.set(false);
+    this.activePlan.set(null);
+    this.currentLocalPlanName.set(cur ? `${cur.name} (Copy)` : 'Local Route');
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('plan');
+      window.history.replaceState({}, '', url.toString());
+    }
+    this.notify('Plan duplicated locally. You can now edit and save your own copy.');
+  }
+
+  protected openNewPlanModal() {
+    const count = (this.userPlans().length || 0) + 1;
+    this.newPlanNameInput.set(`Plan ${count}`);
+    this.newPlanCodesInput.set('');
+    this.newPlanError.set(null);
+    this.newPlanDialog()?.nativeElement.showModal();
+  }
+
+  protected closeNewPlanModal() {
+    this.newPlanDialog()?.nativeElement.close();
+  }
+
+  protected createPlanFromCodes() {
+    this.newPlanError.set(null);
+    const name = this.newPlanNameInput().trim() || 'Plan 1';
+    const tokens = this.newPlanCodesInput()
+      .split(/[\s,;]+/)
+      .map((s) => s.trim().replace(/^[-–—]+|[-–—]+$/g, ''))
+      .filter(Boolean);
+
+    const unknownTokens: string[] = [];
+    const waypoints: Waypoint[] = [];
+
+    for (const token of tokens) {
+      const wp = resolveCodeToWaypoint(token);
+      if (wp) {
+        waypoints.push(wp);
+      } else {
+        unknownTokens.push(token);
+      }
+    }
+
+    if (unknownTokens.length > 0) {
+      this.newPlanError.set(`Unrecognized code(s): ${unknownTokens.join(', ')}`);
+      return;
+    }
+
+    this.currentLocalPlanName.set(name);
+    this.planNameInput.set(name);
+    this.activePlan.set(null);
+    this.readOnly.set(false);
+
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('plan');
+      window.history.replaceState({}, '', url.toString());
+    }
+
+    this.update(waypoints);
+    this.closeNewPlanModal();
+    this.activeTab.set('route');
+    this.overview();
+    this.notify(`Created plan "${name}" with ${waypoints.length} waypoint${waypoints.length === 1 ? '' : 's'}`);
+  }
+
+  protected openSaveModal(asCopy = false) {
+    if (!this.auth.isAuthenticated()) {
+      this.notify('Please sign in to save plans to your account', 'info');
+      this.activeTab.set('plans');
+      return;
+    }
+    this.isSaveAs.set(asCopy);
+    const current = this.activePlan();
+    if (asCopy || !current) {
+      const defaultName = this.waypoints().length > 1
+        ? `${this.waypoints()[0].name} to ${this.waypoints()[this.waypoints().length - 1].name}`
+        : 'New Flight Plan';
+      this.planNameInput.set(current ? `${current.name} (Copy)` : defaultName);
+      this.planDescInput.set(current?.description || '');
+      this.planIsPublic.set(current?.isPublic ?? true);
+    } else {
+      this.planNameInput.set(current.name);
+      this.planDescInput.set(current.description || '');
+      this.planIsPublic.set(current.isPublic);
+    }
+    this.saveDialog()?.nativeElement.showModal();
+  }
+
+  protected closeSaveModal() {
+    this.saveDialog()?.nativeElement.close();
+  }
+
+  protected async confirmSavePlan() {
+    const name = this.planNameInput().trim() || 'Untitled Plan';
+    const uid = this.auth.uid();
+    if (!uid) return;
+    this.savingPlan.set(true);
+    try {
+      const current = this.activePlan();
+      if (!this.isSaveAs() && current && current.ownerUid === uid && current.id) {
+        await this.planService.updatePlan(current.id, {
+          name,
+          description: this.planDescInput().trim(),
+          isPublic: this.planIsPublic(),
+          speeds: this.speeds(),
+          wind: this.wind(),
+          waypoints: this.waypoints(),
+        });
+        const updated = await this.planService.getPlan(current.id);
+        if (updated) this.activePlan.set(updated);
+        this.notify(`Plan "${name}" updated successfully`);
+      } else {
+        const newId = await this.planService.createPlan({
+          name,
+          description: this.planDescInput().trim(),
+          authorName: this.auth.displayName(),
+          authorEmail: this.auth.currentUser()?.email || undefined,
+          ownerUid: uid,
+          isPublic: this.planIsPublic(),
+          speeds: this.speeds(),
+          wind: this.wind(),
+          waypoints: this.waypoints(),
+        });
+        const created = await this.planService.getPlan(newId);
+        if (created) this.activePlan.set(created);
+        this.readOnly.set(false);
+        if (typeof window !== 'undefined') {
+          const url = new URL(window.location.href);
+          url.searchParams.set('plan', newId);
+          window.history.replaceState({}, '', url.toString());
+        }
+        this.notify(`Plan "${name}" created and saved`);
+      }
+      this.closeSaveModal();
+      await this.loadUserPlans();
+    } catch (err: any) {
+      this.notify(`Failed to save plan: ${err?.message || err}`, 'error');
+    } finally {
+      this.savingPlan.set(false);
+    }
+  }
+
+  protected openShareModal(plan?: NavigationPlan) {
+    const target = plan || this.activePlan();
+    if (!target?.id) {
+      this.notify('Please save the plan before sharing', 'info');
+      return;
+    }
+    this.sharePlanId.set(target.id);
+    this.shareCopied.set(false);
+    this.shareDialog()?.nativeElement.showModal();
+  }
+
+  protected closeShareModal() {
+    this.shareDialog()?.nativeElement.close();
+  }
+
+  protected async copyShareUrl() {
+    const url = this.shareUrl();
+    if (!url) return;
+    try {
+      await navigator.clipboard.writeText(url);
+      this.shareCopied.set(true);
+      this.notify('Share link copied to clipboard!');
+      setTimeout(() => this.shareCopied.set(false), 3000);
+    } catch {
+      this.notify('Could not copy link automatically', 'error');
+    }
+  }
+
+  protected async deletePlan(plan: NavigationPlan) {
+    if (!plan.id) return;
+    if (!confirm(`Are you sure you want to delete plan "${plan.name}"?`)) return;
+    try {
+      await this.planService.deletePlan(plan.id);
+      if (this.activePlan()?.id === plan.id) {
+        this.activePlan.set(null);
+        if (typeof window !== 'undefined') {
+          const url = new URL(window.location.href);
+          url.searchParams.delete('plan');
+          window.history.replaceState({}, '', url.toString());
+        }
+      }
+      await this.loadUserPlans();
+      this.notify(`Plan "${plan.name}" deleted`);
+    } catch (err: any) {
+      this.notify(`Failed to delete plan: ${err?.message || err}`, 'error');
     }
   }
 

@@ -1,5 +1,25 @@
 <main class="viewport">
-  <div #globe class="globe" [class.hidden]="mode() === 'fly' && windowView() === 'map'" (contextmenu)="$event.preventDefault()"></div>
+  <div #globe class="globe" [class.hidden]="mode() === 'plan' || (mode() === 'fly' && windowView() === 'map')" (contextmenu)="$event.preventDefault()"></div>
+
+  @if (mode() === 'plan') {
+    <app-planner-map
+      [waypoints]="waypoints()"
+      [legs]="legs()"
+      [mapClickAdd]="plannerSettings().mapClickAdd"
+      [settings]="plannerSettings()"
+      [readOnly]="readOnly()"
+      [activeBaseLayer]="activeBaseLayer()"
+      [showIsraelCvfrPoints]="showIsraelCvfrPoints()"
+      [showIsraelCvfrRoutes]="showIsraelCvfrRoutes()"
+      [showNavDoghouses]="showNavDoghouses()"
+      [showWaypointDataBoxes]="showWaypointDataBoxes()"
+      (waypointAdded)="update([...waypoints(), $event])"
+      (waypointMoved)="onPlannerWpMoved($event)"
+      (waypointRemoved)="remove($event)"
+      (doghouseChanged)="onDoghouseChanged($event)"
+      (wpDataBoxChanged)="onWpDataBoxChanged($event)"
+    />
+  }
 
   @if (mode() === 'fly' && windowView() === 'map') {
     <app-moving-map [state]="state()" [waypoints]="waypoints()" [trajectory]="trajectory()" />
@@ -13,100 +33,526 @@
     @if (!panelOpen()) {
       <button type="button" class="panel-reopen" [class.below-banner]="!hasToken" (click)="panelOpen.set(true)">☰ Route Planner</button>
     } @else {
-      <aside class="side" [class.below-banner]="!hasToken" aria-label="C172 Route Planner">
-        <div class="side-head">
-          <h1>C172 Route Planner</h1>
-          <button type="button" class="icon-btn" (click)="panelOpen.set(false)" title="Collapse planner" aria-label="Collapse planner">◂</button>
+      <aside class="drawer" [class.below-banner]="!hasToken" aria-label="C172 Route Planner">
+        <div class="drawer-head">
+          <div class="drawer-title-row">
+            <h1>C172 Route Planner</h1>
+            <button type="button" class="icon-btn" (click)="panelOpen.set(false)" title="Collapse planner" aria-label="Collapse planner">◂</button>
+          </div>
+          <!-- Drawer Navigation Tabs -->
+          <nav class="drawer-tabs" role="tablist" aria-label="Planner sections">
+            <button type="button" class="tab-btn" [class.active]="activeTab() === 'plans'" role="tab" [attr.aria-selected]="activeTab() === 'plans'" (click)="activeTab.set('plans')">Plans</button>
+            <button type="button" class="tab-btn" [class.active]="activeTab() === 'route'" role="tab" [attr.aria-selected]="activeTab() === 'route'" (click)="activeTab.set('route')">Route</button>
+            <button type="button" class="tab-btn" [class.active]="activeTab() === 'layers'" role="tab" [attr.aria-selected]="activeTab() === 'layers'" (click)="activeTab.set('layers')">Layers</button>
+            <button type="button" class="tab-btn" [class.active]="activeTab() === 'info'" role="tab" [attr.aria-selected]="activeTab() === 'info'" (click)="activeTab.set('info')">Info</button>
+            <button type="button" class="tab-btn" [class.active]="activeTab() === 'settings'" role="tab" [attr.aria-selected]="activeTab() === 'settings'" (click)="activeTab.set('settings')">Settings</button>
+          </nav>
         </div>
 
-        <div class="mode-bar">
-          <button type="button" class="chip" [class.on]="mapClickAdd()" [attr.aria-pressed]="mapClickAdd()" (click)="mapClickAdd.update(v => !v)">
-            {{ mapClickAdd() ? 'Map click: Add WP' : 'Map click: Pan only' }}
-          </button>
-          <span class="hint">Drag markers · right-click removes last</span>
-        </div>
-
-        @if (status(); as msg) {
-          <div class="status" [class.err]="msg.kind === 'error'" [attr.role]="msg.kind === 'error' ? 'alert' : null" aria-live="polite">
-            <span>{{ msg.text }}</span>
-            <button type="button" class="icon-btn" (click)="status.set(null)" aria-label="Dismiss message">✕</button>
+        @if (readOnly()) {
+          <div class="read-only-banner">
+            <div class="ro-badge">READ ONLY</div>
+            <div class="ro-text" title="Shared flight plan is locked for editing">Review Mode</div>
+            <button type="button" class="ro-fork-btn" (click)="forkPlan()" title="Duplicate to create your own editable copy">Duplicate to Edit</button>
           </div>
         }
 
-        <div class="top-actions">
-          <select (change)="addAirport($any($event.target))" aria-label="Add airport">
-            <option value="">+ Add airport…</option>
-            @for (a of airports; track a.name) {
-              <option [value]="$index">{{ a.name }}</option>
-            }
-          </select>
-          <button type="button" (click)="resetDefault()" title="Restore default Herzliya–Haifa route">Default</button>
-        </div>
-
-        <ol class="wp-list" role="list">
-          @for (w of waypoints(); track $index; let i = $index) {
-            <li class="wp-entry">
-              <div class="wp-item">
-                <span class="idx">{{ i + 1 }}</span>
-                <input class="name" maxlength="40" [value]="w.name" (change)="edit(i, 'name', $any($event.target).value)" aria-label="Waypoint {{ i + 1 }} name" />
-                <input class="alt" type="number" step="100" [value]="w.altFt" (change)="edit(i, 'altFt', $any($event.target).value)" aria-label="Waypoint {{ i + 1 }} altitude (ft MSL)" />
-                <span class="unit">ft</span>
-                <button type="button" class="icon-btn" (click)="move(i, -1)" [disabled]="$first" title="Move up" aria-label="Move waypoint {{ i + 1 }} up">↑</button>
-                <button type="button" class="icon-btn" (click)="move(i, 1)" [disabled]="$last" title="Move down" aria-label="Move waypoint {{ i + 1 }} down">↓</button>
-                <button type="button" class="icon-btn" (click)="remove(i)" title="Remove" aria-label="Remove waypoint {{ i + 1 }}">✕</button>
-                @if (isLow(w)) { <span class="warn" title="Less than 1000 ft above terrain">LOW</span> }
+        <div class="drawer-content">
+          <!-- TAB 1: PLANS -->
+          @if (activeTab() === 'plans') {
+            <div class="tab-pane">
+              <!-- User Account / Auth Section -->
+              <div class="settings-group">
+                <div class="group-title">Pilot Account</div>
+                @if (auth.currentUser(); as user) {
+                  <div class="user-card">
+                    <div class="user-info">
+                      @if (user.photoURL) {
+                        <img [src]="user.photoURL" class="user-avatar" alt="Avatar" referrerpolicy="no-referrer" />
+                      } @else {
+                        <div class="user-avatar-fallback">{{ user.displayName?.charAt(0) || user.email?.charAt(0) || 'P' }}</div>
+                      }
+                      <div class="user-details">
+                        <span class="user-name">{{ user.displayName || 'Pilot' }}</span>
+                        <span class="user-email">{{ user.email }}</span>
+                      </div>
+                    </div>
+                    <button type="button" class="auth-btn sign-out-btn" (click)="logout()">Sign Out</button>
+                  </div>
+                } @else {
+                  <div class="auth-promo">
+                    <p class="auth-hint">Sign in with Google to save flight plans to the cloud and share them with other pilots.</p>
+                    <button type="button" class="google-sign-in-btn" (click)="login()">
+                      <svg class="google-icon" viewBox="0 0 24 24" width="18" height="18">
+                        <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+                        <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+                        <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
+                        <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
+                      </svg>
+                      Sign in with Google
+                    </button>
+                  </div>
+                }
               </div>
-              @if (!$last && legs()[i]; as leg) {
-                <div class="leg-row">
-                  <span class="leg-info">{{ fmtDeg(leg.courseDeg) }}° · {{ leg.distanceNm.toFixed(1) }} NM · {{ fmtShort(leg.eteSec) }}</span>
-                  <button type="button" class="leg-add" (click)="insertBetween(i)" title="Insert midpoint" aria-label="Insert waypoint between {{ i + 1 }} and {{ i + 2 }}">+ WP</button>
+
+              <!-- Active Plan Section -->
+              <div class="settings-group">
+                <div class="group-title-row">
+                  <span class="group-title">Current Plan</span>
+                  <button type="button" class="btn-new-plan" (click)="openNewPlanModal()" title="Create a new flight plan">+ New Plan</button>
+                </div>
+                <div class="active-plan-status">
+                  @if (activePlan(); as cur) {
+                    <div class="active-plan-header">
+                      <span class="active-plan-title">{{ cur.name }}</span>
+                      <span class="plan-owner-tag" [class.own]="cur.ownerUid === auth.uid()">
+                        {{ cur.ownerUid === auth.uid() ? 'Your Plan' : 'By ' + cur.authorName }}
+                      </span>
+                    </div>
+                    @if (cur.description) {
+                      <p class="active-plan-desc">{{ cur.description }}</p>
+                    }
+                    <div class="plan-summary-metrics">
+                      <span>{{ waypoints().length }} waypoints</span>
+                      <span>·</span>
+                      <span>{{ totalNm().toFixed(1) }} NM</span>
+                      <span>·</span>
+                      <span>{{ fmt(duration()) }}</span>
+                    </div>
+                  } @else {
+                    <div class="active-plan-header">
+                      <span class="active-plan-title">{{ currentLocalPlanName() }}</span>
+                      <span class="plan-owner-tag">Not Saved to Cloud</span>
+                    </div>
+                    <div class="plan-summary-metrics">
+                      <span>{{ waypoints().length }} waypoints</span>
+                      <span>·</span>
+                      <span>{{ totalNm().toFixed(1) }} NM</span>
+                      <span>·</span>
+                      <span>{{ fmt(duration()) }}</span>
+                    </div>
+                  }
+
+                  <div class="plan-action-btns">
+                    <button type="button" class="new-plan-btn" (click)="openNewPlanModal()" title="Create a new flight plan">
+                      New Plan
+                    </button>
+                    @if (readOnly()) {
+                      <button type="button" class="primary" (click)="forkPlan()" title="Duplicate to create your own editable copy">
+                        Duplicate to Edit
+                      </button>
+                      @if (activePlan()) {
+                        <button type="button" (click)="openShareModal()">
+                          Share Link
+                        </button>
+                      }
+                    } @else {
+                      <button type="button" class="primary" [disabled]="!auth.isAuthenticated() || waypoints().length < 2" (click)="openSaveModal(false)" title="Save plan to cloud">
+                        {{ activePlan() ? 'Update Cloud Plan' : 'Save Plan' }}
+                      </button>
+                      @if (activePlan()) {
+                        <button type="button" [disabled]="!auth.isAuthenticated()" (click)="openSaveModal(true)" title="Save as a new plan copy">
+                          Save As…
+                        </button>
+                        <button type="button" (click)="openShareModal()" title="Share plan link">
+                          Share Link
+                        </button>
+                      }
+                    }
+                  </div>
+                </div>
+              </div>
+
+              <!-- Saved Plans List Section -->
+              @if (auth.isAuthenticated()) {
+                <div class="settings-group">
+                  <div class="group-title-row">
+                    <span class="group-title">My Saved Plans</span>
+                    <button type="button" class="refresh-btn icon-btn" (click)="loadUserPlans()" [disabled]="loadingPlans()" title="Refresh plans list">↻</button>
+                  </div>
+
+                  @if (loadingPlans()) {
+                    <div class="plans-loading">Loading saved plans…</div>
+                  } @else if (userPlans().length === 0) {
+                    <p class="no-plans-msg">No saved plans yet. Create a route and click "Save Plan" above.</p>
+                  } @else {
+                    <div class="plans-list">
+                      @for (p of userPlans(); track p.id) {
+                        <div class="plan-item" [class.is-current]="activePlan()?.id === p.id">
+                          <div class="plan-item-main" (click)="loadPlan(p)">
+                            <div class="plan-item-name-row">
+                              <span class="plan-item-name" title="Load this plan">{{ p.name }}</span>
+                              @if (activePlan()?.id === p.id) {
+                                <span class="loaded-badge">Active</span>
+                              }
+                            </div>
+                            <div class="plan-item-meta">
+                              <span>{{ p.waypoints.length }} WPs</span>
+                              <span>·</span>
+                              <span>{{ p.updatedAt | slice:0:10 }}</span>
+                            </div>
+                          </div>
+                          <div class="plan-item-actions">
+                            <button type="button" class="icon-btn action-btn" (click)="loadPlan(p)" title="Load route">📂</button>
+                            <button type="button" class="icon-btn action-btn" (click)="openShareModal(p)" title="Share link">🔗</button>
+                            <button type="button" class="icon-btn action-btn danger-icon" (click)="deletePlan(p)" title="Delete plan">🗑</button>
+                          </div>
+                        </div>
+                      }
+                    </div>
+                  }
                 </div>
               }
-            </li>
+            </div>
           }
-        </ol>
 
-        @if (approach(); as app) {
-          <div class="approach-badge">Approach: RWY {{ app.runwayLabel }} ({{ fmtDeg(app.runwayHdg) }}°) · 3° GS from {{ app.fafAltFt }} ft</div>
-        }
-
-        @if (profileChart(); as prof) {
-          <figure class="profile">
-            <svg viewBox="0 0 300 68" role="img" aria-label="Vertical route elevation and terrain clearance profile">
-              <title>Route elevation from {{ prof.minAlt }} ft to {{ prof.maxAlt }} ft MSL</title>
-              <path [attr.d]="prof.terrainPath" fill="#6b5239" opacity="0.7" />
-              @for (seg of prof.segments; track $index) {
-                <line [attr.x1]="seg.x1" [attr.y1]="seg.y1" [attr.x2]="seg.x2" [attr.y2]="seg.y2"
-                  [attr.stroke]="seg.low ? '#e55' : '#4da3ff'" stroke-width="2" />
+          <!-- TAB 2: ROUTE -->
+          @if (activeTab() === 'route') {
+            <div class="tab-pane">
+              @if (readOnly()) {
+                <div class="mode-bar ro-mode-bar">
+                  <span class="ro-badge">READ ONLY</span>
+                  <span class="hint">Viewing shared plan · Simulator fully enabled</span>
+                </div>
+              } @else {
+                <div class="mode-bar">
+                  <button type="button" class="chip" [class.on]="plannerSettings().mapClickAdd" [attr.aria-pressed]="plannerSettings().mapClickAdd" (click)="updatePlannerSetting('mapClickAdd', !plannerSettings().mapClickAdd)">
+                    {{ plannerSettings().mapClickAdd ? 'Map click: Add WP' : 'Map click: Pan only' }}
+                  </button>
+                  <span class="hint">Drag markers · right-click removes last</span>
+                </div>
               }
-              @for (dot of prof.dots; track $index) {
-                <circle [attr.cx]="dot.cx" [attr.cy]="dot.cy" r="2.8" [attr.fill]="dot.low ? '#e55' : '#ffd84d'" />
+
+              @if (status(); as msg) {
+                <div class="status" [class.err]="msg.kind === 'error'" [attr.role]="msg.kind === 'error' ? 'alert' : null" aria-live="polite">
+                  <span>{{ msg.text }}</span>
+                  <button type="button" class="icon-btn" (click)="status.set(null)" aria-label="Dismiss message">✕</button>
+                </div>
               }
-            </svg>
-            <figcaption class="profile-cap">
-              <span>Terrain profile ({{ prof.minAlt }}–{{ prof.maxAlt }} ft MSL)</span>
-            </figcaption>
-          </figure>
-        }
 
-        <div class="speeds">
-          <label for="cruise-in">Cruise <input id="cruise-in" type="number" [min]="cruiseRange[0]" [max]="cruiseRange[1]" step="5" [value]="speeds().cruiseKt" (change)="editSpeed('cruiseKt', $any($event.target))" /> kt</label>
-          <label for="climb-in">Climb <input id="climb-in" type="number" [min]="climbRange[0]" [max]="climbRange[1]" step="1" [value]="speeds().climbKt" (change)="editSpeed('climbKt', $any($event.target))" /> kt <span class="unit">(Vy 74)</span></label>
-          <div class="wind-row">
-            <label for="wind-dir">Wind <input id="wind-dir" type="number" min="0" max="359" step="10" [value]="wind().dirDeg" (change)="editWind('dirDeg', $any($event.target))" aria-label="Wind direction (degrees true)" />°</label>
-            <span>/</span>
-            <label for="wind-kt"><input id="wind-kt" type="number" [min]="windKtRange[0]" [max]="windKtRange[1]" step="5" [value]="wind().kt" (change)="editWind('kt', $any($event.target))" aria-label="Wind speed (knots)" /> kt</label>
-          </div>
-        </div>
+              <ol class="wp-list" role="list">
+                @for (w of waypoints(); track $index; let i = $index) {
+                  <li class="wp-entry">
+                    <div class="wp-item">
+                      <span class="idx">{{ i + 1 }}</span>
+                      <input class="name" [disabled]="readOnly()" maxlength="40" [value]="w.name" (change)="edit(i, 'name', $any($event.target).value)" aria-label="Waypoint {{ i + 1 }} name" />
+                      <input class="alt" [disabled]="readOnly()" type="number" step="100" [value]="w.altFt" (change)="edit(i, 'altFt', $any($event.target).value)" aria-label="Waypoint {{ i + 1 }} altitude (ft MSL)" />
+                      <span class="unit">ft</span>
+                      <button type="button" class="icon-btn" (click)="move(i, -1)" [disabled]="readOnly() || $first" title="Move up" aria-label="Move waypoint {{ i + 1 }} up">↑</button>
+                      <button type="button" class="icon-btn" (click)="move(i, 1)" [disabled]="readOnly() || $last" title="Move down" aria-label="Move waypoint {{ i + 1 }} down">↓</button>
+                      <button type="button" class="icon-btn" (click)="remove(i)" [disabled]="readOnly()" title="Remove" aria-label="Remove waypoint {{ i + 1 }}">✕</button>
+                      @if (isLow(w)) { <span class="warn" title="Less than 1000 ft above terrain">LOW</span> }
+                    </div>
+                    @if (!$last && legs()[i]; as leg) {
+                      <div class="leg-row">
+                        <span class="leg-info">{{ fmtDeg(leg.courseDeg) }}° · {{ leg.distanceNm.toFixed(1) }} NM · {{ fmtShort(leg.eteSec) }}</span>
+                        @if (!readOnly()) {
+                          <button type="button" class="leg-add" (click)="insertBetween(i)" title="Insert midpoint" aria-label="Insert waypoint between {{ i + 1 }} and {{ i + 2 }}">+ WP</button>
+                        }
+                      </div>
+                    }
+                  </li>
+                }
+              </ol>
 
-        <p class="summary">{{ summary() }}</p>
+              @if (approach(); as app) {
+                <div class="approach-badge">Approach: RWY {{ app.runwayLabel }} ({{ fmtDeg(app.runwayHdg) }}°) · 3° GS from {{ app.fafAltFt }} ft</div>
+              }
 
-        <div class="row">
-          <button type="button" class="primary" (click)="fly()" [disabled]="waypoints().length < 2">✈ Fly route</button>
-          <button type="button" (click)="undo()" [disabled]="!canUndo()" title="Undo (Ctrl/Cmd+Z)">Undo</button>
-          <button type="button" (click)="requestClear()" [disabled]="!waypoints().length">Clear</button>
-          <button type="button" (click)="exportRoute()" [disabled]="!waypoints().length">Export</button>
-          <label class="btn" tabindex="0" (keydown.enter)="$any($event.currentTarget).click()">Import<input type="file" accept=".json,application/json" hidden (change)="importRoute($any($event.target))" /></label>
+              @if (profileChart(); as prof) {
+                <figure class="profile">
+                  <svg viewBox="0 0 300 68" role="img" aria-label="Vertical route elevation and terrain clearance profile">
+                    <title>Route elevation from {{ prof.minAlt }} ft to {{ prof.maxAlt }} ft MSL</title>
+                    <path [attr.d]="prof.terrainPath" fill="#6b5239" opacity="0.7" />
+                    @for (seg of prof.segments; track $index) {
+                      <line [attr.x1]="seg.x1" [attr.y1]="seg.y1" [attr.x2]="seg.x2" [attr.y2]="seg.y2"
+                        [attr.stroke]="seg.low ? '#e55' : '#4da3ff'" stroke-width="2" />
+                    }
+                    @for (dot of prof.dots; track $index) {
+                      <circle [attr.cx]="dot.cx" [attr.cy]="dot.cy" r="2.8" [attr.fill]="dot.low ? '#e55' : '#ffd84d'" />
+                    }
+                  </svg>
+                  <figcaption class="profile-cap">
+                    <span>Terrain profile ({{ prof.minAlt }}–{{ prof.maxAlt }} ft MSL)</span>
+                  </figcaption>
+                </figure>
+              }
+
+              <p class="summary">{{ summary() }}</p>
+
+              <div class="row">
+                <button type="button" class="primary" (click)="fly()" [disabled]="waypoints().length < 2">✈ Fly route</button>
+                @if (readOnly()) {
+                  <button type="button" (click)="forkPlan()" title="Make an editable copy for yourself">Duplicate to Edit</button>
+                  <button type="button" (click)="exportRoute()" [disabled]="!waypoints().length">Export</button>
+                } @else {
+                  <button type="button" (click)="undo()" [disabled]="!canUndo()" title="Undo (Ctrl/Cmd+Z)">Undo</button>
+                  <button type="button" (click)="requestClear()" [disabled]="!waypoints().length">Clear</button>
+                  <button type="button" (click)="exportRoute()" [disabled]="!waypoints().length">Export</button>
+                  <label class="btn" tabindex="0" (keydown.enter)="$any($event.currentTarget).click()">Import<input type="file" accept=".json,application/json" hidden (change)="importRoute($any($event.target))" /></label>
+                }
+              </div>
+            </div>
+          }
+
+          <!-- TAB 2: LAYERS -->
+          @if (activeTab() === 'layers') {
+            <div class="tab-pane">
+              <div class="settings-group">
+                <div class="group-title">Base Maps</div>
+                <div class="layer-options">
+                  @for (opt of baseLayerOptions; track opt) {
+                    <label class="radio-label">
+                      <input type="radio" name="baseLayer" [value]="opt" [checked]="activeBaseLayer() === opt" (change)="setBaseLayer(opt)" />
+                      <span>{{ opt }}</span>
+                    </label>
+                  }
+                </div>
+              </div>
+
+              <div class="settings-group">
+                <div class="group-title">Overlays</div>
+                <div class="layer-options">
+                  <label class="check-label">
+                    <input type="checkbox" [checked]="showIsraelCvfrPoints()" (change)="setOverlayLayer('showIsraelCvfrPoints', $any($event.target).checked)" />
+                    <span>Israel CVFR Points</span>
+                  </label>
+                  <label class="check-label">
+                    <input type="checkbox" [checked]="showIsraelCvfrRoutes()" (change)="setOverlayLayer('showIsraelCvfrRoutes', $any($event.target).checked)" />
+                    <span>Israel CVFR Routes</span>
+                  </label>
+                  <label class="check-label">
+                    <input type="checkbox" [checked]="showNavDoghouses()" (change)="setOverlayLayer('showNavDoghouses', $any($event.target).checked)" />
+                    <span>Navigation Doghouses</span>
+                  </label>
+                  <label class="check-label">
+                    <input type="checkbox" [checked]="showWaypointDataBoxes()" (change)="setOverlayLayer('showWaypointDataBoxes', $any($event.target).checked)" />
+                    <span>Waypoint Data Box</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          }
+
+          <!-- TAB 3: INFO -->
+          @if (activeTab() === 'info') {
+            <div class="tab-pane">
+              <div class="settings-group">
+                <div class="group-title">Flight Performance & Wind</div>
+                <div class="config-grid">
+                  <!-- Speed row: Cruise & Climb -->
+                  <div class="config-row compact-line-row">
+                    <span class="descriptor-label">Speed</span>
+                    <div class="multi-field-group">
+                      <div class="field-item">
+                        <label for="info-cruise" class="sub-label">Cruise</label>
+                        <div class="field-with-unit">
+                          <input id="info-cruise" type="number" [min]="cruiseRange[0]" [max]="cruiseRange[1]" step="5" [value]="speeds().cruiseKt" (change)="editSpeed('cruiseKt', $any($event.target))" title="Cruise speed" aria-label="Cruise speed" />
+                          <span class="unit">kt</span>
+                        </div>
+                      </div>
+                      <div class="field-item">
+                        <label for="info-climb" class="sub-label">Climb</label>
+                        <div class="field-with-unit">
+                          <input id="info-climb" type="number" [min]="climbRange[0]" [max]="climbRange[1]" step="1" [value]="speeds().climbKt" (change)="editSpeed('climbKt', $any($event.target))" title="Climb speed" aria-label="Climb speed" />
+                          <span class="unit">kt</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Wind row: Direction & Speed -->
+                  <div class="config-row compact-line-row">
+                    <span class="descriptor-label">Wind</span>
+                    <div class="multi-field-group">
+                      <div class="field-item">
+                        <label for="info-wind-dir" class="sub-label">Dir</label>
+                        <div class="field-with-unit">
+                          <input id="info-wind-dir" type="number" min="0" max="359" step="10" [value]="wind().dirDeg" (change)="editWind('dirDeg', $any($event.target))" title="Wind direction" aria-label="Wind direction" />
+                          <span class="unit">°</span>
+                        </div>
+                      </div>
+                      <div class="field-item">
+                        <label for="info-wind-kt" class="sub-label">Speed</label>
+                        <div class="field-with-unit">
+                          <input id="info-wind-kt" type="number" [min]="windKtRange[0]" [max]="windKtRange[1]" step="5" [value]="wind().kt" (change)="editWind('kt', $any($event.target))" title="Wind speed" aria-label="Wind speed" />
+                          <span class="unit">kt</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Magnetic Variation row -->
+                  <div class="config-row compact-line-row">
+                    <span class="descriptor-label">Mag Var</span>
+                    <div class="multi-field-group">
+                      <div class="field-item" style="flex: 1;">
+                        <label for="info-mag-var" class="sub-label">Variation</label>
+                        <div class="field-with-unit">
+                          <input id="info-mag-var" type="number" [min]="magVarRange[0]" [max]="magVarRange[1]" step="1" [value]="magVar()" (change)="editMagVar($any($event.target))" title="Magnetic variation (degrees, +5° for local Israel)" aria-label="Magnetic variation" />
+                          <span class="unit">°</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="settings-group">
+                <div class="group-title">Route Summary</div>
+                <div class="summary-details">
+                  <div class="summary-item">
+                    <span class="summary-label">Total Distance:</span>
+                    <span class="summary-val">{{ totalNm().toFixed(1) }} NM</span>
+                  </div>
+                  <div class="summary-item">
+                    <span class="summary-label">Estimated Flight Time:</span>
+                    <span class="summary-val">{{ fmt(duration()) }}</span>
+                  </div>
+                  <div class="summary-item">
+                    <span class="summary-label">Total Waypoints:</span>
+                    <span class="summary-val">{{ waypoints().length }}</span>
+                  </div>
+                  @if (approach(); as app) {
+                    <div class="summary-item">
+                      <span class="summary-label">Final Approach:</span>
+                      <span class="summary-val">RWY {{ app.runwayLabel }} ({{ fmtDeg(app.runwayHdg) }}°)</span>
+                    </div>
+                  }
+                </div>
+              </div>
+            </div>
+          }
+
+          <!-- TAB 4: SETTINGS -->
+          @if (activeTab() === 'settings') {
+            <div class="tab-pane">
+              <!-- General Category -->
+              <div class="settings-group">
+                <div class="group-title">General</div>
+                <div class="config-grid">
+                  <div class="config-row">
+                    <label for="cfg-map-click">Map click adds waypoint</label>
+                    <input id="cfg-map-click" type="checkbox" [checked]="plannerSettings().mapClickAdd" (change)="updatePlannerSetting('mapClickAdd', $any($event.target).checked)" />
+                  </div>
+                </div>
+              </div>
+
+              <!-- Leg Category -->
+              <div class="settings-group">
+                <div class="group-title">Leg</div>
+                <div class="config-grid">
+                  <div class="config-row compact-line-row">
+                    <span class="descriptor-label">Leg</span>
+                    <div class="compact-controls">
+                      <input type="color" [value]="plannerSettings().routeLineColor" (change)="updatePlannerSetting('routeLineColor', $any($event.target).value)" title="Route line color" aria-label="Route line color" />
+                      <select class="style-select" [value]="plannerSettings().routeLineStyle" (change)="updatePlannerSetting('routeLineStyle', $any($event.target).value)" title="Route line style" aria-label="Route line style">
+                        <option value="solid" title="Solid" aria-label="Solid">━━━━━━</option>
+                        <option value="dashed" title="Dashed" aria-label="Dashed">– – – –</option>
+                        <option value="dotted" title="Dotted" aria-label="Dotted">• • • •</option>
+                      </select>
+                      <div class="width-input-group">
+                        <input type="number" min="1" max="16" step="0.5" [value]="plannerSettings().routeLineWidth" (change)="updatePlannerSetting('routeLineWidth', +$any($event.target).value)" title="Route line width (px)" aria-label="Route line width" />
+                        <span class="unit">px</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Leg Info Category -->
+              <div class="settings-group">
+                <div class="group-title">Leg Info</div>
+                <div class="config-grid">
+                  <!-- Leg Info (Doghouse Frame) compact row: color, line style, line width -->
+                  <div class="config-row compact-line-row">
+                    <span class="descriptor-label">Leg Info</span>
+                    <div class="compact-controls">
+                      <input type="color" [value]="plannerSettings().doghouseFrameColor" (change)="updatePlannerSetting('doghouseFrameColor', $any($event.target).value)" title="Doghouse frame color" aria-label="Doghouse frame color" />
+                      <select class="style-select" [value]="plannerSettings().doghouseFrameStyle" (change)="updatePlannerSetting('doghouseFrameStyle', $any($event.target).value)" title="Doghouse frame style" aria-label="Doghouse frame style">
+                        <option value="solid" title="Solid" aria-label="Solid">━━━━━━</option>
+                        <option value="dashed" title="Dashed" aria-label="Dashed">– – – –</option>
+                        <option value="dotted" title="Dotted" aria-label="Dotted">• • • •</option>
+                      </select>
+                      <div class="width-input-group">
+                        <input type="number" min="0.5" max="8" step="0.5" [value]="plannerSettings().doghouseFrameWidth" (change)="updatePlannerSetting('doghouseFrameWidth', +$any($event.target).value)" title="Doghouse frame width (px)" aria-label="Doghouse frame width" />
+                        <span class="unit">px</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Leg connector (Doghouse Connector Line) compact row: color, line style, line width -->
+                  <div class="config-row compact-line-row">
+                    <span class="descriptor-label">Leg connector</span>
+                    <div class="compact-controls">
+                      <input type="color" [value]="plannerSettings().doghouseConnectorColor" (change)="updatePlannerSetting('doghouseConnectorColor', $any($event.target).value)" title="Doghouse connector color" aria-label="Doghouse connector color" />
+                      <select class="style-select" [value]="plannerSettings().doghouseConnectorStyle" (change)="updatePlannerSetting('doghouseConnectorStyle', $any($event.target).value)" title="Doghouse connector style" aria-label="Doghouse connector style">
+                        <option value="solid" title="Solid" aria-label="Solid">━━━━━━</option>
+                        <option value="dashed" title="Dashed" aria-label="Dashed">– – – –</option>
+                        <option value="dotted" title="Dotted" aria-label="Dotted">• • • •</option>
+                      </select>
+                      <div class="width-input-group">
+                        <input type="number" min="0.5" max="8" step="0.5" [value]="plannerSettings().doghouseConnectorLineWidth" (change)="updatePlannerSetting('doghouseConnectorLineWidth', +$any($event.target).value)" title="Doghouse connector line width (px)" aria-label="Doghouse connector line width" />
+                        <span class="unit">px</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Doghouse text size & opacity -->
+                  <div class="config-row">
+                    <label for="cfg-doghouse-text-size">Text size</label>
+                    <div class="field-with-unit">
+                      <input id="cfg-doghouse-text-size" type="number" min="8" max="18" step="1" [value]="plannerSettings().doghouseTextSize" (change)="updatePlannerSetting('doghouseTextSize', +$any($event.target).value)" />
+                      <span class="unit">px</span>
+                    </div>
+                  </div>
+                  <div class="config-row">
+                    <label for="cfg-doghouse-opacity">Opacity</label>
+                    <div class="field-with-unit">
+                      <input id="cfg-doghouse-opacity" type="number" min="0" max="100" step="5" [value]="plannerSettings().doghouseOpacity" (change)="updatePlannerSetting('doghouseOpacity', +$any($event.target).value)" />
+                      <span class="unit">%</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Waypoint Category -->
+              <div class="settings-group">
+                <div class="group-title">Waypoint</div>
+                <div class="config-grid">
+                  <div class="config-row">
+                    <label for="cfg-wp-radius">Circle radius</label>
+                    <div class="field-with-unit">
+                      <input id="cfg-wp-radius" type="number" min="5" max="100" step="1" [value]="plannerSettings().waypointCircleRadius" (change)="updatePlannerSetting('waypointCircleRadius', +$any($event.target).value)" />
+                      <span class="unit">px</span>
+                    </div>
+                  </div>
+                  <div class="config-row">
+                    <label for="cfg-wp-frame-color">Frame color</label>
+                    <input id="cfg-wp-frame-color" type="color" [value]="plannerSettings().waypointFrameColor" (change)="updatePlannerSetting('waypointFrameColor', $any($event.target).value)" />
+                  </div>
+                  <div class="config-row">
+                    <label for="cfg-wp-text-size">Data Box text size</label>
+                    <div class="field-with-unit">
+                      <input id="cfg-wp-text-size" type="number" min="8" max="18" step="1" [value]="plannerSettings().waypointTextSize" (change)="updatePlannerSetting('waypointTextSize', +$any($event.target).value)" />
+                      <span class="unit">px</span>
+                    </div>
+                  </div>
+                  <div class="config-row">
+                    <label for="cfg-wp-opacity">Opacity</label>
+                    <div class="field-with-unit">
+                      <input id="cfg-wp-opacity" type="number" min="0" max="100" step="5" [value]="plannerSettings().waypointOpacity" (change)="updatePlannerSetting('waypointOpacity', +$any($event.target).value)" />
+                      <span class="unit">%</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="reset-settings-row">
+                <button type="button" (click)="resetSettingsToDefault()">Restore Settings Defaults</button>
+              </div>
+            </div>
+          }
         </div>
       </aside>
     }
@@ -118,6 +564,71 @@
         <button type="submit" value="cancel" autofocus>Cancel</button>
         <button type="submit" value="confirm" class="danger">Clear route</button>
       </form>
+    </dialog>
+
+    <!-- New Plan Modal -->
+    <dialog #newPlanDialog class="modal plan-modal" closedby="any" aria-labelledby="new-plan-title">
+      <h1 id="new-plan-title">New Flight Plan</h1>
+      <div class="modal-form">
+        <label class="modal-field">
+          <span class="modal-label">Plan Name</span>
+          <input type="text" maxlength="100" class="modal-input" [value]="newPlanNameInput()" (input)="newPlanNameInput.set($any($event.target).value)" placeholder="e.g. Plan 1" autofocus />
+        </label>
+        <label class="modal-field">
+          <span class="modal-label">Route Codes (Airfields & Reporting Points)</span>
+          <textarea rows="3" class="modal-textarea" [value]="newPlanCodesInput()" (input)="newPlanCodesInput.set($any($event.target).value); newPlanError.set(null)" placeholder="e.g. LLHZ HADRA LLHA"></textarea>
+          <span class="hint">Enter ICAO airfield codes (e.g. LLHZ, LLHA, LLIB, LLBG) and CVFR reporting points (e.g. HADRA, KNTRY, AFULA, BETZET) separated by spaces or commas.</span>
+        </label>
+        @if (newPlanError(); as err) {
+          <div class="modal-error" role="alert">{{ err }}</div>
+        }
+      </div>
+      <div class="modal-actions">
+        <button type="button" (click)="closeNewPlanModal()">Cancel</button>
+        <button type="button" class="primary" [disabled]="!newPlanNameInput().trim()" (click)="createPlanFromCodes()">
+          Create Plan
+        </button>
+      </div>
+    </dialog>
+
+    <!-- Save Plan Modal -->
+    <dialog #saveDialog class="modal plan-modal" closedby="any" aria-labelledby="save-title">
+      <h1 id="save-title">{{ isSaveAs() ? 'Save Plan As' : (activePlan() ? 'Update Flight Plan' : 'Save Flight Plan') }}</h1>
+      <div class="modal-form">
+        <label class="modal-field">
+          <span class="modal-label">Plan Name</span>
+          <input type="text" maxlength="100" class="modal-input" [value]="planNameInput()" (input)="planNameInput.set($any($event.target).value)" placeholder="e.g. Herzliya to Haifa coastal" autofocus />
+        </label>
+        <label class="modal-field">
+          <span class="modal-label">Description (optional)</span>
+          <textarea rows="3" maxlength="500" class="modal-textarea" [value]="planDescInput()" (input)="planDescInput.set($any($event.target).value)" placeholder="Routing remarks, altitudes, notes..."></textarea>
+        </label>
+        <label class="modal-checkbox-row">
+          <input type="checkbox" [checked]="planIsPublic()" (change)="planIsPublic.set($any($event.target).checked)" />
+          <span>Allow anyone with the link to view this plan</span>
+        </label>
+      </div>
+      <div class="modal-actions">
+        <button type="button" (click)="closeSaveModal()">Cancel</button>
+        <button type="button" class="primary" [disabled]="savingPlan() || !planNameInput().trim()" (click)="confirmSavePlan()">
+          {{ savingPlan() ? 'Saving...' : 'Save Plan' }}
+        </button>
+      </div>
+    </dialog>
+
+    <!-- Share Plan Modal -->
+    <dialog #shareDialog class="modal plan-modal" closedby="any" aria-labelledby="share-title">
+      <h1 id="share-title">Share Flight Plan</h1>
+      <p class="modal-desc">Anyone with this link can view the route in read-only mode and fly it in the 3D simulator.</p>
+      <div class="share-input-group">
+        <input type="text" readonly class="share-url-input" [value]="shareUrl()" (focus)="$any($event.target).select()" />
+        <button type="button" class="primary" (click)="copyShareUrl()">
+          {{ shareCopied() ? '✓ Copied!' : 'Copy Link' }}
+        </button>
+      </div>
+      <div class="modal-actions">
+        <button type="button" (click)="closeShareModal()">Done</button>
+      </div>
     </dialog>
   } @else {
     @if (view() === 'front' || view() === 'low') {
