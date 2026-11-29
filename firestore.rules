@@ -4,7 +4,9 @@ rules_version = '2';
 // Assumed Data Model
 // ===============================================================
 //
-// This security rules file assumes the following data structures:
+// This security rules file assumes the following data structures
+// (additional optional fields are permitted on plans and nested maps
+// to support forward-compatible schema evolution):
 //
 // Collection: plans
 // Document ID: {planId}
@@ -84,7 +86,6 @@ service cloud.firestore {
     function isValidSpeeds(speeds) {
       return speeds is map &&
         speeds.keys().hasAll(['cruiseKt', 'climbKt']) &&
-        speeds.keys().hasOnly(['cruiseKt', 'climbKt']) &&
         speeds.cruiseKt is number && speeds.cruiseKt >= 0 && speeds.cruiseKt <= 500 &&
         speeds.climbKt is number && speeds.climbKt >= 0 && speeds.climbKt <= 500;
     }
@@ -93,7 +94,6 @@ service cloud.firestore {
     function isValidWind(wind) {
       return wind is map &&
         wind.keys().hasAll(['dirDeg', 'kt']) &&
-        wind.keys().hasOnly(['dirDeg', 'kt']) &&
         wind.dirDeg is number && wind.dirDeg >= 0 && wind.dirDeg <= 360 &&
         wind.kt is number && wind.kt >= 0 && wind.kt <= 200;
     }
@@ -102,7 +102,6 @@ service cloud.firestore {
     function isValidLatLon(pos) {
       return pos is map &&
         pos.keys().hasAll(['lat', 'lon']) &&
-        pos.keys().hasOnly(['lat', 'lon']) &&
         pos.lat is number && pos.lat >= -90 && pos.lat <= 90 &&
         pos.lon is number && pos.lon >= -180 && pos.lon <= 180;
     }
@@ -111,10 +110,6 @@ service cloud.firestore {
     function isValidWaypoint(wp) {
       return wp is map &&
         wp.keys().hasAll(['name', 'lat', 'lon', 'altFt']) &&
-        wp.keys().hasOnly([
-          'name', 'lat', 'lon', 'altFt', 'legAltFt', 'groundFt', 'runways',
-          'dataBoxPos', 'dataBoxRotation', 'doghousePos', 'doghouseRotation'
-        ]) &&
         wp.name is string && wp.name.size() >= 1 && wp.name.size() <= 100 &&
         wp.lat is number && wp.lat >= -90 && wp.lat <= 90 &&
         wp.lon is number && wp.lon >= -180 && wp.lon <= 180 &&
@@ -139,7 +134,6 @@ service cloud.firestore {
     function isValidVisualCheckPoint(vcp) {
       return vcp is map &&
         vcp.keys().hasAll(['name', 'lat', 'lon']) &&
-        vcp.keys().hasOnly(['name', 'lat', 'lon', 'eta', 'labelPos', 'labelRotation']) &&
         vcp.name is string && vcp.name.size() >= 1 && vcp.name.size() <= 100 &&
         vcp.lat is number && vcp.lat >= -90 && vcp.lat <= 90 &&
         vcp.lon is number && vcp.lon >= -180 && vcp.lon <= 180 &&
@@ -162,7 +156,6 @@ service cloud.firestore {
 
     function isValidPlan(data) {
       return data.keys().hasAll(['name', 'authorName', 'ownerUid', 'createdAt', 'updatedAt', 'isPublic', 'speeds', 'wind', 'waypoints']) &&
-        data.keys().hasOnly(['name', 'description', 'authorName', 'authorEmail', 'ownerUid', 'createdAt', 'updatedAt', 'isPublic', 'speeds', 'wind', 'waypoints', 'visualCheckPoints']) &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
         (!('description' in data) || (data.description is string && data.description.size() <= 500)) &&
         data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100 &&
