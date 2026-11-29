@@ -72,11 +72,26 @@ function cleanPlanData(plan: Partial<NavigationPlan>): any {
     data.authorEmail = String(plan.authorEmail).slice(0, 100);
   }
   if (Array.isArray(plan.visualCheckPoints)) {
-    data.visualCheckPoints = plan.visualCheckPoints.slice(0, 100).map((v) => ({
-      name: String(v.name || 'VCP').slice(0, 100),
-      lat: Number(Number(v.lat).toFixed(6)),
-      lon: Number(Number(v.lon).toFixed(6)),
-    }));
+    data.visualCheckPoints = plan.visualCheckPoints.slice(0, 100).map((v) => {
+      const cleanVcp: any = {
+        name: String(v.name || 'VCP').slice(0, 100),
+        lat: Number(Number(v.lat).toFixed(6)),
+        lon: Number(Number(v.lon).toFixed(6)),
+      };
+      if (typeof v.eta === 'string' && v.eta.trim()) {
+        cleanVcp.eta = v.eta.trim().slice(0, 10);
+      }
+      if (v.labelPos && Number.isFinite(v.labelPos.lat) && Number.isFinite(v.labelPos.lon)) {
+        cleanVcp.labelPos = {
+          lat: Number(v.labelPos.lat.toFixed(6)),
+          lon: Number(v.labelPos.lon.toFixed(6)),
+        };
+      }
+      if (v.labelRotation !== undefined && Number.isFinite(v.labelRotation)) {
+        cleanVcp.labelRotation = Math.round(v.labelRotation);
+      }
+      return cleanVcp;
+    });
   }
   return data;
 }

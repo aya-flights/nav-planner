@@ -193,13 +193,14 @@ export class App implements AfterViewInit, OnDestroy {
   protected readonly showIsraelCvfrRoutes = signal<boolean>(this.initialLayers.showIsraelCvfrRoutes);
   protected readonly showNavDoghouses = signal<boolean>(this.initialLayers.showNavDoghouses);
   protected readonly showWaypointDataBoxes = signal<boolean>(this.initialLayers.showWaypointDataBoxes ?? true);
+  protected readonly showVisualCheckPoints = signal<boolean>(this.initialLayers.showVisualCheckPoints ?? true);
 
   protected setBaseLayer(layer: string): void {
     this.activeBaseLayer.set(layer);
     this.saveCurrentLayers();
   }
 
-  protected setOverlayLayer(key: 'showIsraelCvfrPoints' | 'showIsraelCvfrRoutes' | 'showNavDoghouses' | 'showWaypointDataBoxes', val: boolean): void {
+  protected setOverlayLayer(key: 'showIsraelCvfrPoints' | 'showIsraelCvfrRoutes' | 'showNavDoghouses' | 'showWaypointDataBoxes' | 'showVisualCheckPoints', val: boolean): void {
     this[key].set(val);
     this.saveCurrentLayers();
   }
@@ -211,6 +212,7 @@ export class App implements AfterViewInit, OnDestroy {
       showIsraelCvfrRoutes: this.showIsraelCvfrRoutes(),
       showNavDoghouses: this.showNavDoghouses(),
       showWaypointDataBoxes: this.showWaypointDataBoxes(),
+      showVisualCheckPoints: this.showVisualCheckPoints(),
     });
   }
 
@@ -741,13 +743,28 @@ export class App implements AfterViewInit, OnDestroy {
     saveVisualCheckPoints(next);
   }
 
-  protected editCheckPoint(index: number, name: string) {
+  protected onCheckPointLabelChanged({ index, lat, lon, rotation }: { index: number; lat: number; lon: number; rotation: number }) {
     if (this.readOnly() || !this.hasActivePlan()) return;
-    const trimmed = name.trim();
-    if (!trimmed) return;
-    const next = this.visualCheckPoints().map((v, i) => (i === index ? { ...v, name: trimmed } : v));
+    const next = this.visualCheckPoints().map((v, i) =>
+      i === index ? { ...v, labelPos: { lat, lon }, labelRotation: rotation } : v
+    );
     this.visualCheckPoints.set(next);
     saveVisualCheckPoints(next);
+  }
+
+  protected editCheckPoint(index: number, field: 'name' | 'eta', value: string) {
+    if (this.readOnly() || !this.hasActivePlan()) return;
+    const trimmed = value.trim();
+    if (field === 'name' && !trimmed) return;
+    const next = this.visualCheckPoints().map((v, i) =>
+      i === index ? { ...v, [field]: trimmed || undefined } : v
+    );
+    this.visualCheckPoints.set(next);
+    saveVisualCheckPoints(next);
+  }
+
+  protected onWaypointCircleRadiusChanged(radius: number) {
+    this.updatePlannerSetting('waypointCircleRadius', radius);
   }
 
   protected removeCheckPoint(index: number) {

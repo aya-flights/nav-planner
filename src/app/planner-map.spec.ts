@@ -454,21 +454,52 @@ describe('PlannerMap', () => {
     expect(updatedHtml).not.toContain('wp-databox-name');
   });
 
-  it('should render Visual Check Points as configurable orange circles and toggle placing cursor', () => {
-    fixture.componentRef.setInput('visualCheckPoints', [{ name: 'Water Tower', lat: 32.3, lon: 34.9 }]);
+  it('should render Visual Check Points as configurable orange circles with draggable/rotatable ETA labels and toggle placing cursor', () => {
+    fixture.componentRef.setInput('visualCheckPoints', [{ name: 'Water Tower', lat: 32.3, lon: 34.9, eta: '02:30' }]);
     fixture.componentRef.setInput('settings', { ...DEFAULT_PLANNER_SETTINGS, vcpCircleRadius: 16, vcpColor: '#f97316' });
     fixture.componentRef.setInput('placingCheckPoint', true);
     fixture.detectChanges();
 
     const vcpLayerGroup = (component as any).vcpLayerGroup as L.LayerGroup;
-    const markers = vcpLayerGroup.getLayers().filter(l => l instanceof L.Marker) as L.Marker[];
-    expect(markers.length).toBe(1);
+    const layers = vcpLayerGroup.getLayers();
+    const markers = layers.filter(l => l instanceof L.Marker) as L.Marker[];
+    const lines = layers.filter(l => l instanceof L.Polyline) as L.Polyline[];
+    expect(markers.length).toBe(2); // circle marker + draggable label marker
+    expect(lines.length).toBe(1);   // dashed connector line
 
-    const icon = markers[0].options.icon as L.DivIcon;
-    expect(icon.options.iconSize).toEqual([32, 32]);
-    expect(icon.options.html as string).toContain('#f97316');
+    expect(lines[0].options.dashArray).toBe('4, 4');
+    expect(lines[0].options.weight).toBe(1);
+    expect(lines[0].options.color).toBe('#000000');
+    expect(lines[0].options.opacity).toBe(0);
+
+    const circleIcon = markers[0].options.icon as L.DivIcon;
+    expect(circleIcon.options.iconSize).toEqual([32, 32]);
+    expect(circleIcon.options.html as string).toContain('#f97316');
+
+    const labelIcon = markers[1].options.icon as L.DivIcon;
+    expect(labelIcon.options.html as string).toContain('Water Tower');
+    expect(labelIcon.options.html as string).toContain('02:30');
+    expect(labelIcon.options.html as string).toContain('vcp-label-rotate-handle');
+
+    markers[1].fire('dragstart');
+    expect(lines[0].options.opacity).toBeGreaterThan(0);
+    markers[1].fire('dragend');
+    expect(lines[0].options.opacity).toBe(0);
 
     const mapContainer = (component as any).map?.getContainer() as HTMLElement;
     expect(mapContainer.classList.contains('vcp-placing-cursor')).toBe(true);
+  });
+
+  it('should render waypoint circle resize handle when editable', () => {
+    fixture.componentRef.setInput('waypoints', [
+      { name: 'LLHZ', lat: 32.18, lon: 34.83, altFt: 1000 },
+      { name: 'LLHA', lat: 32.81, lon: 35.04, altFt: 1000 },
+    ]);
+    fixture.detectChanges();
+
+    const wpMarkers = (component as any).wpMarkers as L.Marker[];
+    expect(wpMarkers.length).toBe(2);
+    const html = (wpMarkers[0].options.icon as L.DivIcon).options.html as string;
+    expect(html).toContain('wp-circle-resize-handle');
   });
 });

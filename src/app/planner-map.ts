@@ -270,6 +270,52 @@ export interface RouteEditEvent {
     :host ::ng-deep .vcp-planner-circle:active {
       cursor: grabbing;
     }
+    :host ::ng-deep .wp-circle-resize-handle {
+      position: absolute;
+      bottom: -4px;
+      right: -4px;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #3b82f6;
+      border: 1.5px solid #ffffff;
+      box-sizing: border-box;
+      cursor: nwse-resize;
+      pointer-events: all;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+      z-index: 12;
+    }
+    :host ::ng-deep .wp-circle-resize-handle:hover {
+      transform: scale(1.25);
+      background: #2563eb;
+    }
+    :host ::ng-deep .vcp-label-icon {
+      background: transparent;
+      border: none;
+    }
+    :host ::ng-deep .vcp-label-wrapper {
+      position: relative;
+      display: inline-block;
+      transform: translate(-50%, -50%);
+    }
+    :host ::ng-deep .vcp-label-container {
+      transform-origin: center center;
+    }
+    :host ::ng-deep .vcp-label-rotate-handle {
+      position: absolute;
+      bottom: -3px;
+      right: -3px;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #f97316;
+      border: 1.5px solid #ffffff;
+      box-sizing: border-box;
+      cursor: grab;
+      pointer-events: all;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+      z-index: 10;
+    }
   `],
 })
 export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
@@ -291,12 +337,15 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
   readonly showIsraelCvfrRoutes = input<boolean>(false);
   readonly showNavDoghouses = input<boolean>(true);
   readonly showWaypointDataBoxes = input<boolean>(true);
+  readonly showVisualCheckPoints = input<boolean>(true);
 
   readonly waypointAdded = output<Waypoint>();
   readonly waypointMoved = output<{ index: number; lat: number; lon: number }>();
   readonly waypointRemoved = output<number>();
+  readonly waypointCircleRadiusChanged = output<number>();
   readonly checkPointAdded = output<VisualCheckPoint>();
   readonly checkPointMoved = output<{ index: number; lat: number; lon: number }>();
+  readonly checkPointLabelChanged = output<{ index: number; lat: number; lon: number; rotation: number }>();
   readonly doghouseChanged = output<{ legIndex: number; lat: number; lon: number; rotation: number }>();
   readonly wpDataBoxChanged = output<{ wpIndex: number; lat: number; lon: number; rotation: number }>();
 
@@ -355,6 +404,9 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
     }
     if (changes['showWaypointDataBoxes']) {
       this.toggleOverlayLayer(this.wpDataBoxLayerGroup, this.showWaypointDataBoxes());
+    }
+    if (changes['showVisualCheckPoints']) {
+      this.toggleOverlayLayer(this.vcpLayerGroup, this.showVisualCheckPoints());
     }
   }
 
@@ -445,7 +497,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
     if (this.showNavDoghouses()) initialLayers.push(this.doghouseLayerGroup);
     if (this.showWaypointDataBoxes()) initialLayers.push(this.wpDataBoxLayerGroup);
     initialLayers.push(this.legTicksLayerGroup);
-    initialLayers.push(this.vcpLayerGroup);
+    if (this.showVisualCheckPoints()) initialLayers.push(this.vcpLayerGroup);
 
     this.map = L.map(el, {
       center: [initialLat, initialLon],
@@ -795,15 +847,17 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
       // A. Draggable empty circle marker (moves the waypoint lat/lon coordinates)
       const radius = cfg.waypointCircleRadius || 30;
       const diameter = radius * 2;
+      const canEditWaypoint = !this.readOnly() && this.hasActivePlan();
+      const canInteractWithBox = this.hasActivePlan() || this.readOnly();
+      const resizeHandleHtml = canEditWaypoint
+        ? `<span class="wp-circle-resize-handle" title="Drag to resize waypoint circle"></span>`
+        : '';
       const icon = L.divIcon({
         className: 'wp-planner-marker',
-        html: `<div class="wp-planner-circle" style="width: ${diameter}px; height: ${diameter}px; border-color: ${cfg.waypointFrameColor};"></div>`,
+        html: `<div class="wp-planner-circle" style="position: relative; width: ${diameter}px; height: ${diameter}px; border-color: ${cfg.waypointFrameColor};">${resizeHandleHtml}</div>`,
         iconSize: [diameter, diameter],
         iconAnchor: [radius, radius], // Center of circle
       });
-
-      const canEditWaypoint = !this.readOnly() && this.hasActivePlan();
-      const canInteractWithBox = this.hasActivePlan() || this.readOnly();
 
       const marker = L.marker([wp.lat, wp.lon], {
         icon,
@@ -811,6 +865,10 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
         autoPan: canEditWaypoint,
         zIndexOffset: 500, // Route waypoints above CVFR icons
       }).addTo(this.map!);
+
+      if (canEditWaypoint) {
+        this.attachWpCircleResizeHandle(marker);
+      }
 
       // Hover tooltip for quick altitude glance
       marker.bindTooltip(`WP ${idx + 1}: ${wp.name} (${Math.round(wp.altFt)} ft MSL)`, {
@@ -1499,8 +1557,10 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
     const diameter = radius * 2;
     const color = cfg.vcpColor || '#f97316';
     const canEdit = !this.readOnly() && this.hasActivePlan();
+    const canInteract = this.hasActivePlan() || this.readOnly();
 
     this.visualCheckPoints().forEach((vcp, idx) => {
+      const vcpLatLng = L.latLng(vcp.lat, vcp.lon);
       const icon = L.divIcon({
         className: 'vcp-planner-marker',
         html: `<div class="vcp-planner-circle" style="width: ${diameter}px; height: ${diameter}px; border: 2.5px solid ${color}; background: ${color}33;"></div>`,
@@ -1508,21 +1568,121 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
         iconAnchor: [radius, radius],
       });
 
-      const marker = L.marker([vcp.lat, vcp.lon], {
+      const marker = L.marker(vcpLatLng, {
         icon,
         draggable: canEdit,
         autoPan: canEdit,
         zIndexOffset: 450,
       });
 
-      marker.bindTooltip(`VCP ${idx + 1}: ${vcp.name}`, {
+      marker.bindTooltip(`VCP ${idx + 1}: ${vcp.name}${vcp.eta ? ` (${vcp.eta})` : ''}`, {
         direction: 'top',
         offset: [0, -radius],
       });
 
+      // Default label position slightly to the right of the checkpoint circle
+      const defaultLabelPos = (() => {
+        if (this.map) {
+          const pt = this.map.latLngToLayerPoint(vcpLatLng);
+          return this.map.layerPointToLatLng(pt.add([radius + 42, -16]));
+        }
+        return L.latLng(vcp.lat + 0.001, vcp.lon + 0.002);
+      })();
+      const labelPos = vcp.labelPos ? L.latLng(vcp.labelPos.lat, vcp.labelPos.lon) : defaultLabelPos;
+      const rotationDeg = vcp.labelRotation ?? 0;
+
+      // Dashed 1px black connector line (hidden by default, visible while dragging)
+      const leaderLine = L.polyline([vcpLatLng, labelPos], {
+        color: '#000000',
+        weight: 1,
+        dashArray: '4, 4',
+        opacity: 0,
+        interactive: false,
+      });
+      this.vcpLayerGroup.addLayer(leaderLine);
+
+      const handleHtml = canInteract
+        ? `<span class="vcp-label-rotate-handle" title="Drag to rotate"></span>`
+        : '';
+      const etaText = vcp.eta ? `<span style="color: #b45309; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 10px; line-height: 1.2;">${vcp.eta}</span>` : '';
+      const labelHtml = `
+        <div class="vcp-label-wrapper">
+          <div class="vcp-label-container" style="transform: rotate(${rotationDeg}deg);">
+            <div style="
+              background: #ffffff;
+              border: 1.5px solid ${color};
+              border-radius: 4px;
+              padding: 3px 7px;
+              font-size: 11px;
+              font-family: system-ui, -apple-system, sans-serif;
+              color: #0f172a;
+              box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+              display: inline-flex;
+              flex-direction: column;
+              align-items: center;
+              position: relative;
+              white-space: nowrap;
+              user-select: none;
+            ">
+              <span style="font-weight: 600; line-height: 1.2;">${vcp.name}</span>
+              ${etaText}
+              ${handleHtml}
+            </div>
+          </div>
+        </div>
+      `;
+
+      const labelIcon = L.divIcon({
+        className: 'vcp-label-icon',
+        html: labelHtml,
+        iconSize: [0, 0],
+        iconAnchor: [0, 0],
+      });
+
+      const labelMarker = L.marker(labelPos, {
+        icon: labelIcon,
+        draggable: canInteract,
+        autoPan: canInteract,
+        zIndexOffset: 550,
+      });
+
+      labelMarker.on('dragstart', () => {
+        leaderLine.setStyle({ opacity: 0.85 });
+      });
+      labelMarker.on('drag', (e: L.LeafletEvent) => {
+        const pos = (e.target as L.Marker).getLatLng();
+        leaderLine.setLatLngs([marker.getLatLng(), pos]);
+      });
+      labelMarker.on('dragend', (e: L.LeafletEvent) => {
+        const pos = (e.target as L.Marker).getLatLng();
+        leaderLine.setLatLngs([marker.getLatLng(), pos]);
+        leaderLine.setStyle({ opacity: 0 });
+        if (canEdit) {
+          this.checkPointLabelChanged.emit({
+            index: idx,
+            lat: Number(pos.lat.toFixed(6)),
+            lon: Number(pos.lng.toFixed(6)),
+            rotation: rotationDeg,
+          });
+        }
+      });
+
+      if (canInteract) {
+        this.attachVcpLabelRotateHandle(labelMarker, idx, rotationDeg, canEdit);
+      }
+
       if (canEdit) {
+        marker.on('dragstart', () => {
+          leaderLine.setStyle({ opacity: 0.85 });
+        });
+        marker.on('drag', (e: L.LeafletEvent) => {
+          const pos = (e.target as L.Marker).getLatLng();
+          leaderLine.setLatLngs([pos, labelMarker.getLatLng()]);
+        });
         marker.on('dragend', (e: L.LeafletEvent) => {
           const pos = (e.target as L.Marker).getLatLng();
+          leaderLine.setLatLngs([pos, labelMarker.getLatLng()]);
+          leaderLine.setStyle({ opacity: 0 });
           this.checkPointMoved.emit({
             index: idx,
             lat: Number(pos.lat.toFixed(5)),
@@ -1532,6 +1692,138 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
       }
 
       this.vcpLayerGroup.addLayer(marker);
+      this.vcpLayerGroup.addLayer(labelMarker);
     });
+  }
+
+  private attachVcpLabelRotateHandle(marker: L.Marker, idx: number, initialRot: number, canEdit: boolean): void {
+    const bindHandle = () => {
+      const el = marker.getElement();
+      if (!el) return;
+      const handle = el.querySelector('.vcp-label-rotate-handle') as HTMLElement | null;
+      const container = el.querySelector('.vcp-label-container') as HTMLElement | null;
+      if (!handle || !container) return;
+
+      L.DomEvent.disableClickPropagation(handle);
+      L.DomEvent.disableScrollPropagation(handle);
+
+      const onStart = (e: MouseEvent | TouchEvent) => {
+        L.DomEvent.stopPropagation(e);
+        L.DomEvent.preventDefault(e);
+        marker.dragging?.disable();
+        this.map?.dragging?.disable();
+
+        const rect = container.getBoundingClientRect();
+        const centerX = rect.left + rect.width / 2;
+        const centerY = rect.top + rect.height / 2;
+        const handleRect = handle.getBoundingClientRect();
+        const handleCenterX = handleRect.left + handleRect.width / 2;
+        const handleCenterY = handleRect.top + handleRect.height / 2;
+
+        let activeRotation = initialRot;
+        const currentHandleAngleDeg = Math.atan2(handleCenterY - centerY, handleCenterX - centerX) * (180 / Math.PI);
+        const baseHandleAngleDeg = currentHandleAngleDeg - activeRotation;
+
+        const onMove = (moveEv: MouseEvent | TouchEvent) => {
+          L.DomEvent.stopPropagation(moveEv);
+          const clientX = 'touches' in moveEv ? moveEv.touches[0].clientX : (moveEv as MouseEvent).clientX;
+          const clientY = 'touches' in moveEv ? moveEv.touches[0].clientY : (moveEv as MouseEvent).clientY;
+          const mouseAngleDeg = Math.atan2(clientY - centerY, clientX - centerX) * (180 / Math.PI);
+          let newRot = mouseAngleDeg - baseHandleAngleDeg;
+          newRot = ((newRot % 360) + 360) % 360;
+          activeRotation = Math.round(newRot);
+          container.style.transform = `rotate(${activeRotation}deg)`;
+        };
+
+        const onEnd = (endEv: MouseEvent | TouchEvent) => {
+          L.DomEvent.stopPropagation(endEv);
+          window.removeEventListener('mousemove', onMove);
+          window.removeEventListener('mouseup', onEnd);
+          window.removeEventListener('touchmove', onMove);
+          window.removeEventListener('touchend', onEnd);
+          marker.dragging?.enable();
+          this.map?.dragging?.enable();
+
+          if (canEdit) {
+            const pos = marker.getLatLng();
+            this.checkPointLabelChanged.emit({
+              index: idx,
+              lat: Number(pos.lat.toFixed(6)),
+              lon: Number(pos.lng.toFixed(6)),
+              rotation: activeRotation,
+            });
+          }
+        };
+
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup', onEnd);
+        window.addEventListener('touchmove', onMove, { passive: false });
+        window.addEventListener('touchend', onEnd);
+      };
+
+      handle.addEventListener('mousedown', onStart);
+      handle.addEventListener('touchstart', onStart, { passive: false });
+    };
+
+    marker.on('add', bindHandle);
+    setTimeout(bindHandle, 0);
+  }
+
+  private attachWpCircleResizeHandle(marker: L.Marker): void {
+    const bindHandle = () => {
+      const el = marker.getElement();
+      if (!el) return;
+      const handle = el.querySelector('.wp-circle-resize-handle') as HTMLElement | null;
+      const circle = el.querySelector('.wp-planner-circle') as HTMLElement | null;
+      if (!handle || !circle) return;
+
+      L.DomEvent.disableClickPropagation(handle);
+      L.DomEvent.disableScrollPropagation(handle);
+
+      const onStart = (e: MouseEvent | TouchEvent) => {
+        L.DomEvent.stopPropagation(e);
+        L.DomEvent.preventDefault(e);
+        marker.dragging?.disable();
+        this.map?.dragging?.disable();
+
+        const rect = circle.getBoundingClientRect();
+        const centerX = rect.left + rect.width / 2;
+        const centerY = rect.top + rect.height / 2;
+        let currentRadius = Math.round(rect.width / 2);
+
+        const onMove = (moveEv: MouseEvent | TouchEvent) => {
+          L.DomEvent.stopPropagation(moveEv);
+          const clientX = 'touches' in moveEv ? moveEv.touches[0].clientX : (moveEv as MouseEvent).clientX;
+          const clientY = 'touches' in moveEv ? moveEv.touches[0].clientY : (moveEv as MouseEvent).clientY;
+          const dist = Math.hypot(clientX - centerX, clientY - centerY);
+          currentRadius = Math.max(5, Math.min(100, Math.round(dist)));
+          const d = currentRadius * 2;
+          circle.style.width = `${d}px`;
+          circle.style.height = `${d}px`;
+        };
+
+        const onEnd = (endEv: MouseEvent | TouchEvent) => {
+          L.DomEvent.stopPropagation(endEv);
+          window.removeEventListener('mousemove', onMove);
+          window.removeEventListener('mouseup', onEnd);
+          window.removeEventListener('touchmove', onMove);
+          window.removeEventListener('touchend', onEnd);
+          marker.dragging?.enable();
+          this.map?.dragging?.enable();
+          this.waypointCircleRadiusChanged.emit(currentRadius);
+        };
+
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup', onEnd);
+        window.addEventListener('touchmove', onMove, { passive: false });
+        window.addEventListener('touchend', onEnd);
+      };
+
+      handle.addEventListener('mousedown', onStart);
+      handle.addEventListener('touchstart', onStart, { passive: false });
+    };
+
+    marker.on('add', bindHandle);
+    setTimeout(bindHandle, 0);
   }
 }

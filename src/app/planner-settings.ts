@@ -134,6 +134,7 @@ export interface LayerSettings {
   showIsraelCvfrRoutes: boolean;
   showNavDoghouses: boolean;
   showWaypointDataBoxes: boolean;
+  showVisualCheckPoints: boolean;
 }
 
 export const DEFAULT_LAYER_SETTINGS: LayerSettings = {
@@ -142,6 +143,7 @@ export const DEFAULT_LAYER_SETTINGS: LayerSettings = {
   showIsraelCvfrRoutes: false,
   showNavDoghouses: true,
   showWaypointDataBoxes: true,
+  showVisualCheckPoints: true,
 };
 
 const LAYERS_KEY = 'c172_layers';

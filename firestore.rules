@@ -38,6 +38,9 @@ rules_version = '2';
 //       - name: string (required, 1-100 chars)
 //       - lat: number (required, -90 to 90)
 //       - lon: number (required, -180 to 180)
+//       - eta: string (optional, 0-10 chars)
+//       - labelPos: map of { lat, lon } (optional, lat: -90 to 90, lon: -180 to 180)
+//       - labelRotation: number (optional, -360 to 360)
 //
 // ===============================================================
 
@@ -134,10 +137,13 @@ service cloud.firestore {
     function isValidVisualCheckPoint(vcp) {
       return vcp is map &&
         vcp.keys().hasAll(['name', 'lat', 'lon']) &&
-        vcp.keys().hasOnly(['name', 'lat', 'lon']) &&
+        vcp.keys().hasOnly(['name', 'lat', 'lon', 'eta', 'labelPos', 'labelRotation']) &&
         vcp.name is string && vcp.name.size() >= 1 && vcp.name.size() <= 100 &&
         vcp.lat is number && vcp.lat >= -90 && vcp.lat <= 90 &&
-        vcp.lon is number && vcp.lon >= -180 && vcp.lon <= 180;
+        vcp.lon is number && vcp.lon >= -180 && vcp.lon <= 180 &&
+        (!('eta' in vcp) || (vcp.eta is string && vcp.eta.size() <= 10)) &&
+        (!('labelPos' in vcp) || isValidLatLon(vcp.labelPos)) &&
+        (!('labelRotation' in vcp) || (vcp.labelRotation is number && vcp.labelRotation >= -360 && vcp.labelRotation <= 360));
     }
 
     // Validate the visualCheckPoints array

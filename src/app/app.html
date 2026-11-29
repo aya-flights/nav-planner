@@ -16,11 +16,14 @@
       [showIsraelCvfrRoutes]="showIsraelCvfrRoutes()"
       [showNavDoghouses]="showNavDoghouses()"
       [showWaypointDataBoxes]="showWaypointDataBoxes()"
+      [showVisualCheckPoints]="showVisualCheckPoints()"
       (waypointAdded)="onWaypointAdded($event)"
       (waypointMoved)="onPlannerWpMoved($event)"
       (waypointRemoved)="remove($event)"
+      (waypointCircleRadiusChanged)="onWaypointCircleRadiusChanged($event)"
       (checkPointAdded)="onCheckPointAdded($event)"
       (checkPointMoved)="onCheckPointMoved($event)"
+      (checkPointLabelChanged)="onCheckPointLabelChanged($event)"
       (doghouseChanged)="onDoghouseChanged($event)"
       (wpDataBoxChanged)="onWpDataBoxChanged($event)"
     />
@@ -324,7 +327,8 @@
                           <li class="wp-entry">
                             <div class="wp-item">
                               <span class="idx vcp-idx">{{ i + 1 }}</span>
-                              <input class="name" [disabled]="readOnly()" maxlength="40" [value]="vcp.name" (change)="editCheckPoint(i, $any($event.target).value)" aria-label="Visual check point {{ i + 1 }} name" />
+                              <input class="name" [disabled]="readOnly()" maxlength="40" [value]="vcp.name" (change)="editCheckPoint(i, 'name', $any($event.target).value)" aria-label="Visual check point {{ i + 1 }} name" />
+                              <input class="vcp-eta" [disabled]="readOnly()" maxlength="10" placeholder="MM:SS" [value]="vcp.eta || ''" (change)="editCheckPoint(i, 'eta', $any($event.target).value)" aria-label="Visual check point {{ i + 1 }} ETA" title="ETA from leg start (MM:SS)" />
                               <button type="button" class="icon-btn" (click)="removeCheckPoint(i)" [disabled]="readOnly()" title="Remove" aria-label="Remove visual check point {{ i + 1 }}">✕</button>
                             </div>
                             <div class="vcp-coords">{{ vcp.lat.toFixed(4) }}°, {{ vcp.lon.toFixed(4) }}°</div>
@@ -410,6 +414,10 @@
                   <label class="check-label">
                     <input type="checkbox" [checked]="showWaypointDataBoxes()" (change)="setOverlayLayer('showWaypointDataBoxes', $any($event.target).checked)" />
                     <span>Waypoint Data Box</span>
+                  </label>
+                  <label class="check-label">
+                    <input type="checkbox" [checked]="showVisualCheckPoints()" (change)="setOverlayLayer('showVisualCheckPoints', $any($event.target).checked)" />
+                    <span>Visual Checkpoints</span>
                   </label>
                 </div>
               </div>

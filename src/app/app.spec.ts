@@ -710,5 +710,15 @@ describe('App Route Planner Drawer & Tabs', () => {
     fixture.detectChanges();
     expect((app as any).placingCheckPoint()).toBe(false);
     expect(el.querySelectorAll('.vcp-list .wp-item').length).toBe(1);
+
+    // Edit VCP ETA (MM:SS)
+    (app as any).editCheckPoint(0, 'eta', '02:30');
+    expect((app as any).visualCheckPoints()[0].eta).toBe('02:30');
+
+    // Layers tab includes Visual Checkpoints overlay toggle
+    (app as any).activeTab.set('layers');
+    fixture.detectChanges();
+    const layerLabels = Array.from(el.querySelectorAll('.layer-options .check-label span')).map((s) => s.textContent?.trim());
+    expect(layerLabels).toContain('Visual Checkpoints');
   });
 });

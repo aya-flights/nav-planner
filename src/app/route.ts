@@ -18,6 +18,9 @@ export interface VisualCheckPoint {
   name: string;
   lat: number;
   lon: number;
+  eta?: string; // MM:SS from start of leg
+  labelPos?: { lat: number; lon: number };
+  labelRotation?: number;
 }
 
 /** Israel AIP aerodrome reference points (WGS84), field elevations (ft MSL), and runway true headings. */
@@ -67,7 +70,18 @@ export function loadVisualCheckPoints(): VisualCheckPoint[] {
     if (!Array.isArray(arr)) return [];
     return arr
       .filter((v) => v && typeof v.name === 'string' && Number.isFinite(Number(v.lat)) && Number.isFinite(Number(v.lon)))
-      .map((v) => ({ name: String(v.name).slice(0, 100), lat: Number(v.lat), lon: Number(v.lon) }));
+      .map((v) => ({
+        name: String(v.name).slice(0, 100),
+        lat: Number(v.lat),
+        lon: Number(v.lon),
+        ...(typeof v.eta === 'string' && v.eta.trim() ? { eta: v.eta.trim().slice(0, 10) } : {}),
+        ...(v.labelPos && Number.isFinite(Number(v.labelPos.lat)) && Number.isFinite(Number(v.labelPos.lon))
+          ? { labelPos: { lat: Number(v.labelPos.lat), lon: Number(v.labelPos.lon) } }
+          : {}),
+        ...(typeof v.labelRotation === 'number' && Number.isFinite(v.labelRotation)
+          ? { labelRotation: Math.round(v.labelRotation) }
+          : {}),
+      }));
   } catch {
     return [];
   }
