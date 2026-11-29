@@ -15,4 +15,4 @@ export const firebaseApp: FirebaseApp = getApps().length
     });
 
 export const auth: Auth = getAuth(firebaseApp);
-export const db: Firestore = getFirestore(firebaseApp);
+export const db: Firestore = getFirestore(firebaseApp, 'aya-nav-planner');
