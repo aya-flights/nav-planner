@@ -1,6 +1,7 @@
 import { AfterViewInit, Component, ElementRef, OnChanges, OnDestroy, SimpleChanges, input, viewChild } from '@angular/core';
 import * as L from 'leaflet';
 import { FlightState } from './flight';
+import { SimulatorMap } from './planner-settings';
 import { Waypoint } from './route';
 
 @Component({
@@ -49,9 +50,11 @@ export class MovingMap implements AfterViewInit, OnDestroy, OnChanges {
   readonly state = input<FlightState | null>(null);
   readonly waypoints = input<Waypoint[]>([]);
   readonly trajectory = input<FlightState[]>([]);
+  readonly baseLayer = input<SimulatorMap>('OpenStreetMap');
 
   private readonly mapContainer = viewChild.required<ElementRef<HTMLDivElement>>('mapContainer');
   private map?: L.Map;
+  private tileLayer?: L.TileLayer;
   private planeMarker?: L.Marker;
   private routeLine?: L.Polyline;
   private trailLine?: L.Polyline;
@@ -74,6 +77,10 @@ export class MovingMap implements AfterViewInit, OnDestroy, OnChanges {
     if (changes['state']) {
       this.updateAircraftState();
     }
+
+    if (changes['baseLayer']) {
+      this.updateBaseLayer();
+    }
   }
 
   ngOnDestroy(): void {
@@ -95,11 +102,7 @@ export class MovingMap implements AfterViewInit, OnDestroy, OnChanges {
       attributionControl: true,
     });
 
-    // CartoDB dark/voyager or OpenStreetMap tiles. Standard OpenStreetMap provides high fidelity aviation/topographic references.
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    }).addTo(this.map);
+    this.tileLayer = this.createTileLayer(this.baseLayer()).addTo(this.map);
 
     this.wpLayerGroup = L.layerGroup().addTo(this.map);
     this.updateRouteVisuals();
@@ -109,6 +112,35 @@ export class MovingMap implements AfterViewInit, OnDestroy, OnChanges {
     setTimeout(() => {
       this.map?.invalidateSize();
     }, 50);
+  }
+
+  private createTileLayer(name: SimulatorMap): L.TileLayer {
+    if (name === 'Google Terrain') {
+      return L.tileLayer('https://mt{s}.google.com/vt/lyrs=p&x={x}&y={y}&z={z}', {
+        subdomains: ['0', '1', '2', '3'],
+        maxZoom: 20,
+        attribution: '&copy; Google Maps',
+      });
+    }
+    if (name === 'Google Maps') {
+      return L.tileLayer('https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
+        subdomains: ['0', '1', '2', '3'],
+        maxZoom: 20,
+        attribution: '&copy; Google Maps',
+      });
+    }
+    return L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    });
+  }
+
+  private updateBaseLayer(): void {
+    if (!this.map) return;
+    if (this.tileLayer && this.map.hasLayer(this.tileLayer)) {
+      this.map.removeLayer(this.tileLayer);
+    }
+    this.tileLayer = this.createTileLayer(this.baseLayer()).addTo(this.map);
   }
 
   private updateRouteVisuals(): void {

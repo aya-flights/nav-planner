@@ -253,11 +253,15 @@ export class App implements AfterViewInit, OnDestroy {
     const updated = { ...this.plannerSettings(), [key]: val };
     this.plannerSettings.set(updated);
     savePlannerSettings(updated);
+    if (key === 'simulatorView') {
+      this.applySimulatorMapMode();
+    }
   }
 
   protected resetSettingsToDefault(): void {
     this.plannerSettings.set({ ...DEFAULT_PLANNER_SETTINGS });
     savePlannerSettings(this.plannerSettings());
+    this.applySimulatorMapMode();
   }
 
   protected readonly cruiseRange = CRUISE_RANGE;
@@ -324,7 +328,7 @@ export class App implements AfterViewInit, OnDestroy {
   private look = { yaw: 0, pitch: 0, dragging: false };
   protected readonly lookOffset = signal(false);
   protected readonly view = signal<View>('front');
-  protected readonly windowView = signal<'3d' | '2d' | 'azure' | 'map'>('3d');
+  protected readonly windowView = signal<'sim' | 'map'>('sim');
 
   private prevViewBeforeMap: View = 'front';
   private google3dTileset?: Cesium3DTileset;
@@ -333,19 +337,12 @@ export class App implements AfterViewInit, OnDestroy {
   private azure2dLayer?: ImageryLayer;
 
   protected toggleWindowView() {
-    const cur = this.windowView();
-    if (cur === '3d') {
-      this.windowView.set('2d');
-      this.applySimulatorMapMode();
-    } else if (cur === '2d') {
-      this.windowView.set('azure');
-      this.applySimulatorMapMode();
-    } else if (cur === 'azure') {
+    if (this.windowView() === 'sim') {
       this.prevViewBeforeMap = this.view();
       this.windowView.set('map');
       this.view.set('low');
     } else {
-      this.windowView.set('3d');
+      this.windowView.set('sim');
       this.view.set(this.prevViewBeforeMap || 'front');
       this.applySimulatorMapMode();
     }
@@ -354,8 +351,8 @@ export class App implements AfterViewInit, OnDestroy {
   private applySimulatorMapMode() {
     const v = this.viewer;
     if (!v) return;
-    const mode = this.windowView();
-    const isGlobeMode = mode === '2d' || mode === 'azure';
+    const simView = this.plannerSettings().simulatorView ?? 'azure';
+    const isGlobeMode = simView === '2d' || simView === 'azure';
     if (this.google3dTileset) {
       this.google3dTileset.show = !isGlobeMode;
       v.scene.globe.show = isGlobeMode;
@@ -366,10 +363,10 @@ export class App implements AfterViewInit, OnDestroy {
       this.osmBuildingsTileset.show = isGlobeMode || !this.google3dTileset;
     }
     if (this.google2dLayer) {
-      this.google2dLayer.show = mode === '2d';
+      this.google2dLayer.show = simView === '2d';
     }
     if (this.azure2dLayer) {
-      this.azure2dLayer.show = mode === 'azure';
+      this.azure2dLayer.show = simView === 'azure';
     }
   }
 
@@ -395,13 +392,14 @@ export class App implements AfterViewInit, OnDestroy {
       navigationHelpButton: false, animation: false, timeline: false, fullscreenButton: false,
       infoBox: false, selectionIndicator: false,
     }));
+    const simView = this.plannerSettings().simulatorView ?? 'azure';
     this.google2dLayer = v.imageryLayers.addImageryProvider(
       new UrlTemplateImageryProvider({
         url: 'https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}',
         maximumLevel: 20,
       })
     );
-    this.google2dLayer.show = this.windowView() === '2d';
+    this.google2dLayer.show = simView === '2d';
 
     const azureKey = (environment as any).azureMapsKey || '';
     if (azureKey) {
@@ -411,7 +409,7 @@ export class App implements AfterViewInit, OnDestroy {
           maximumLevel: 19,
         })
       );
-      this.azure2dLayer.show = this.windowView() === 'azure';
+      this.azure2dLayer.show = simView === 'azure';
     }
 
     if (this.hasToken) {

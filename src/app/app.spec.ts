@@ -94,7 +94,7 @@ describe('App Route Planner Drawer & Tabs', () => {
     (app as any).activeTab.set('settings');
     fixture.detectChanges();
     const settingsGroupTitles = Array.from(el.querySelectorAll('.group-title')).map(e => e.textContent?.trim());
-    expect(settingsGroupTitles).toEqual(['Leg', 'Leg Info', 'Waypoint', 'Visual Check Point']);
+    expect(settingsGroupTitles).toEqual(['Leg', 'Leg Info', 'Waypoint', 'Visual Check Point', 'Simulator']);
 
     // Map click checkbox and Leg connector row should be removed from Settings
     expect(el.querySelector('#cfg-map-click')).toBeNull();
@@ -774,18 +774,17 @@ describe('App Route Planner Drawer & Tabs', () => {
     expect(svgUrl).toContain('<polygon');
   });
 
-  it('should cycle simulator windowView through 3d, 2d, azure, and map', () => {
+  it('should toggle simulator windowView between sim and map and default Simulator settings to Azure Maps / OpenStreetMap', () => {
     const fixture = TestBed.createComponent(App);
     const app = fixture.componentInstance;
 
-    expect((app as any).windowView()).toBe('3d');
-    (app as any).toggleWindowView();
-    expect((app as any).windowView()).toBe('2d');
-    (app as any).toggleWindowView();
-    expect((app as any).windowView()).toBe('azure');
+    expect((app as any).plannerSettings().simulatorView).toBe('azure');
+    expect((app as any).plannerSettings().simulatorMap).toBe('OpenStreetMap');
+
+    expect((app as any).windowView()).toBe('sim');
     (app as any).toggleWindowView();
     expect((app as any).windowView()).toBe('map');
     (app as any).toggleWindowView();
-    expect((app as any).windowView()).toBe('3d');
+    expect((app as any).windowView()).toBe('sim');
   });
 });

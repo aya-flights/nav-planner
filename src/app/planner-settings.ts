@@ -1,6 +1,8 @@
 export type DashStyle = 'solid' | 'dashed' | 'dotted';
 export type TextWeight = 'normal' | 'semibold' | 'bold';
 export type MapMode = 'draw' | 'pan' | 'fixed';
+export type SimulatorView = 'azure' | '2d' | '3d';
+export type SimulatorMap = 'Google Terrain' | 'Google Maps' | 'OpenStreetMap';
 
 export interface PlannerSettings {
   // General
@@ -38,6 +40,10 @@ export interface PlannerSettings {
   // Visual Check Point
   vcpCircleRadius: number;         // default: 12 (px)
   vcpColor: string;                // default: '#f97316' (orange)
+
+  // Simulator
+  simulatorView: SimulatorView;    // default: 'azure'
+  simulatorMap: SimulatorMap;      // default: 'OpenStreetMap'
 }
 
 export const DEFAULT_PLANNER_SETTINGS: PlannerSettings = {
@@ -67,6 +73,8 @@ export const DEFAULT_PLANNER_SETTINGS: PlannerSettings = {
   waypointOpacity: 92,
   vcpCircleRadius: 12,
   vcpColor: '#f97316',
+  simulatorView: 'azure',
+  simulatorMap: 'OpenStreetMap',
 };
 
 const SETTINGS_KEY = 'c172_planner_settings';
@@ -100,6 +108,8 @@ export function savePlannerSettings(settings: PlannerSettings): void {
 
 const VALID_DASH_STYLES: ReadonlySet<DashStyle> = new Set(['solid', 'dashed', 'dotted']);
 const VALID_TEXT_WEIGHTS: ReadonlySet<TextWeight> = new Set(['normal', 'semibold', 'bold']);
+const VALID_SIM_VIEWS: ReadonlySet<SimulatorView> = new Set(['azure', '2d', '3d']);
+const VALID_SIM_MAPS: ReadonlySet<SimulatorMap> = new Set(['Google Terrain', 'Google Maps', 'OpenStreetMap']);
 
 /** Parse and validate a JSON settings file against known PlannerSettings keys. */
 export function parsePlannerSettings(rawText: string): PlannerSettings {
@@ -144,6 +154,8 @@ export function parsePlannerSettings(rawText: string): PlannerSettings {
 
   if (typeof rec['vcpCircleRadius'] === 'number' && Number.isFinite(rec['vcpCircleRadius'])) next.vcpCircleRadius = rec['vcpCircleRadius'];
   if (typeof rec['vcpColor'] === 'string') next.vcpColor = rec['vcpColor'];
+  if (VALID_SIM_VIEWS.has(rec['simulatorView'] as SimulatorView)) next.simulatorView = rec['simulatorView'] as SimulatorView;
+  if (VALID_SIM_MAPS.has(rec['simulatorMap'] as SimulatorMap)) next.simulatorMap = rec['simulatorMap'] as SimulatorMap;
 
   return next;
 }
