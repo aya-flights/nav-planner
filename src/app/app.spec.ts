@@ -270,7 +270,7 @@ describe('App Route Planner Drawer & Tabs', () => {
     expect(firstWpAlt?.disabled).toBe(true);
 
     // Fly route button must NOT be disabled (simulation allowed in review mode)
-    const flyBtn = el.querySelector('.row button.primary') as HTMLButtonElement | null;
+    const flyBtn = el.querySelector('.mode-bar button.primary') as HTMLButtonElement | null;
     expect(flyBtn?.disabled).toBe(false);
 
     // Call forkPlan() to unlock for local editing
@@ -601,5 +601,40 @@ describe('App Route Planner Drawer & Tabs', () => {
     fixture.detectChanges();
     expect(el.querySelector('.wp-list')).toBeTruthy();
     expect(el.querySelector('.no-plan-route-state')).toBeNull();
+  });
+
+  it('should place Map Draw/Pan, Undo, Clear, Fly route in top bar and profile/approach in sticky footer', () => {
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance;
+    const el = fixture.nativeElement as HTMLElement;
+
+    (app as any).onTemplateSelected('LLHZ to LLMG');
+    (app as any).createPlanFromCodes();
+    (app as any).activeTab.set('route');
+    fixture.detectChanges();
+
+    const topBar = el.querySelector('.route-top-bar .mode-bar');
+    expect(topBar).toBeTruthy();
+
+    const toggleBtn = topBar?.querySelector('button.chip') as HTMLButtonElement | null;
+    expect(toggleBtn?.textContent?.trim()).toBe('Map Draw');
+
+    toggleBtn?.click();
+    fixture.detectChanges();
+    expect(toggleBtn?.textContent?.trim()).toBe('Map Pan');
+
+    const topBtnTexts = Array.from(topBar?.querySelectorAll('button') ?? []).map((b) => b.textContent?.trim());
+    expect(topBtnTexts).toContain('Undo');
+    expect(topBtnTexts).toContain('Clear');
+    expect(topBtnTexts.some((t) => t?.includes('Fly route'))).toBe(true);
+
+    const scrollable = el.querySelector('.route-scrollable');
+    const footer = el.querySelector('.route-footer');
+    expect(scrollable).toBeTruthy();
+    expect(footer).toBeTruthy();
+
+    expect(scrollable?.querySelector('.profile')).toBeNull();
+    expect(scrollable?.querySelector('.approach-badge')).toBeNull();
+    expect(footer?.querySelector('.profile')).toBeTruthy();
   });
 });

@@ -228,21 +228,27 @@
                   <button type="button" class="primary" (click)="activeTab.set('plans')">Go to Plans</button>
                 </div>
               } @else {
-                <div class="route-scrollable">
-                  @if (readOnly()) {
-                    <div class="mode-bar ro-mode-bar">
+                <div class="route-top-bar">
+                  <div class="mode-bar" [class.ro-mode-bar]="readOnly()">
+                    @if (readOnly()) {
                       <span class="ro-badge">READ ONLY</span>
-                      <span class="hint">Viewing shared plan · Simulator fully enabled</span>
-                    </div>
-                  } @else {
-                    <div class="mode-bar">
-                      <button type="button" class="chip" [class.on]="plannerSettings().mapClickAdd" [attr.aria-pressed]="plannerSettings().mapClickAdd" (click)="updatePlannerSetting('mapClickAdd', !plannerSettings().mapClickAdd)">
-                        {{ plannerSettings().mapClickAdd ? 'Map click: Add WP' : 'Map click: Pan only' }}
+                    } @else {
+                      <button type="button" class="chip" [class.on]="plannerSettings().mapClickAdd" [attr.aria-pressed]="plannerSettings().mapClickAdd" (click)="updatePlannerSetting('mapClickAdd', !plannerSettings().mapClickAdd)" title="Toggle map click mode">
+                        {{ plannerSettings().mapClickAdd ? 'Map Draw' : 'Map Pan' }}
                       </button>
-                      <span class="hint">Drag markers · right-click removes last</span>
-                    </div>
+                      <button type="button" (click)="undo()" [disabled]="!canUndo()" title="Undo (Ctrl/Cmd+Z)">Undo</button>
+                      <button type="button" (click)="requestClear()" [disabled]="!waypoints().length" title="Clear route">Clear</button>
+                    }
+                    <button type="button" class="primary fly-btn" (click)="fly()" [disabled]="waypoints().length < 2">✈ Fly route</button>
+                  </div>
+                  @if (!readOnly()) {
+                    <div class="hint">Drag markers · right-click removes last</div>
+                  } @else {
+                    <div class="hint">Viewing shared plan · Simulator fully enabled</div>
                   }
+                </div>
 
+                <div class="route-scrollable">
                   @if (status(); as msg) {
                     <div class="status" [class.err]="msg.kind === 'error'" [attr.role]="msg.kind === 'error' ? 'alert' : null" aria-live="polite">
                       <span>{{ msg.text }}</span>
@@ -274,7 +280,10 @@
                       </li>
                     }
                   </ol>
+                </div>
 
+                <!-- Pinned Route Footer -->
+                <div class="route-footer">
                   @if (approach(); as app) {
                     <div class="approach-badge">Approach: RWY {{ app.runwayLabel }} ({{ fmtDeg(app.runwayHdg) }}°) · 3° GS from {{ app.fafAltFt }} ft</div>
                   }
@@ -297,19 +306,13 @@
                       </figcaption>
                     </figure>
                   }
-                </div>
 
-                <!-- Pinned Route Footer -->
-                <div class="route-footer">
                   <p class="summary">{{ summary() }}</p>
                   <div class="row">
-                    <button type="button" class="primary" (click)="fly()" [disabled]="waypoints().length < 2">✈ Fly route</button>
                     @if (readOnly()) {
                       <button type="button" (click)="forkPlan()" title="Make an editable copy for yourself">Duplicate to Edit</button>
                       <button type="button" (click)="exportRoute()" [disabled]="!waypoints().length">Export</button>
                     } @else {
-                      <button type="button" (click)="undo()" [disabled]="!canUndo()" title="Undo (Ctrl/Cmd+Z)">Undo</button>
-                      <button type="button" (click)="requestClear()" [disabled]="!waypoints().length">Clear</button>
                       <button type="button" (click)="exportRoute()" [disabled]="!waypoints().length">Export</button>
                       <label class="btn" tabindex="0" (keydown.enter)="$any($event.currentTarget).click()">Import<input type="file" accept=".json,application/json" hidden (change)="importRoute($any($event.target))" /></label>
                     }

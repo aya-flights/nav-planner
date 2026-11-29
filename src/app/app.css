@@ -97,11 +97,17 @@
   min-height: 0;
   margin: -14px; /* expand to drawer edges so footer can dock cleanly */
 }
+.route-top-bar {
+  flex-shrink: 0;
+  padding: 12px 14px 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(18, 20, 24, 0.96);
+}
 .route-scrollable {
   flex: 1;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 14px 14px 4px;
+  padding: 8px 14px 4px;
   min-height: 0;
 }
 .route-footer {
@@ -111,6 +117,12 @@
   border-top: 1px solid rgba(255, 255, 255, 0.08);
   box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.3);
   z-index: 2;
+}
+.route-footer .approach-badge {
+  margin: 0 0 6px;
+}
+.route-footer .profile {
+  margin: 0 0 8px;
 }
 .route-footer .summary {
   margin: 0 0 8px 0;
@@ -312,8 +324,10 @@
 }
 
 h1 { font-size: 18px; margin: 0; }
-.mode-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
-.hint { color: #aaa; font-size: 12px; margin: 0; }
+.mode-bar { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; flex-wrap: wrap; }
+.mode-bar button { font-size: 12px; padding: 3px 8px; }
+.mode-bar .fly-btn { margin-left: auto; }
+.hint { color: #aaa; font-size: 11.5px; margin: 0; }
 
 .status { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; margin-bottom: 8px; border-radius: 5px; background: rgba(42, 111, 219, .24); border: 1px solid #3c7ee6; font-size: 12px; }
 .status.err { background: rgba(204, 34, 34, .28); border-color: #e44; color: #ffd4d4; }
