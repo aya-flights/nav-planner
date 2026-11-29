@@ -154,6 +154,14 @@ export class App implements AfterViewInit, OnDestroy {
         doghousePos: w.doghousePos ? { lat: Number(w.doghousePos.lat.toFixed(5)), lon: Number(w.doghousePos.lon.toFixed(5)) } : undefined,
         doghouseRotation: w.doghouseRotation !== undefined ? Math.round(w.doghouseRotation) : undefined,
       })),
+      visualCheckPoints: (this.visualCheckPoints() || []).map((v) => ({
+        name: v.name,
+        lat: Number(v.lat?.toFixed(5)),
+        lon: Number(v.lon?.toFixed(5)),
+        eta: v.eta || undefined,
+        labelPos: v.labelPos ? { lat: Number(v.labelPos.lat.toFixed(5)), lon: Number(v.labelPos.lon.toFixed(5)) } : undefined,
+        labelRotation: v.labelRotation !== undefined ? Math.round(v.labelRotation) : undefined,
+      })),
       speeds: this.speeds(),
       wind: this.wind(),
     });
@@ -634,7 +642,9 @@ export class App implements AfterViewInit, OnDestroy {
     const confirmed = dlg.returnValue === 'confirm';
     dlg.returnValue = '';
     if (confirmed) {
-      this.update([]);
+      this.visualCheckPoints.set([]);
+    saveVisualCheckPoints([]);
+    this.update([]);
       this.notify('Route cleared');
     }
   }
@@ -713,7 +723,9 @@ export class App implements AfterViewInit, OnDestroy {
     if (!file) return;
     try {
       const { waypoints, cruiseKt } = parseRouteFile(await file.text());
-      this.update(waypoints);
+      this.visualCheckPoints.set([]);
+    saveVisualCheckPoints([]);
+    this.update(waypoints);
       if (cruiseKt !== undefined) this.speeds.set(setSpeed(this.speeds(), 'cruiseKt', String(cruiseKt)));
       this.overview();
       this.notify(`Imported ${waypoints.length} waypoints from ${file.name}`);
@@ -986,6 +998,8 @@ export class App implements AfterViewInit, OnDestroy {
       window.history.replaceState({}, '', url.toString());
     }
 
+    this.visualCheckPoints.set([]);
+    saveVisualCheckPoints([]);
     this.update(waypoints);
     this.planSnapshot = this.takePlanSnapshot();
     this.closeNewPlanModal();
@@ -1164,6 +1178,8 @@ export class App implements AfterViewInit, OnDestroy {
     this.planNameInput.set('');
     savePlanName(null);
     this.readOnly.set(false);
+    this.visualCheckPoints.set([]);
+    saveVisualCheckPoints([]);
     this.update([]);
     this.planSnapshot = this.takePlanSnapshot();
     if (typeof window !== 'undefined') {

@@ -403,6 +403,9 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
     if (changes['waypoints'] || changes['legs'] || changes['settings'] || changes['readOnly']) {
       this.updateVisuals();
     }
+    if (changes['visualCheckPoints']) {
+      this.vcpLabelOffsets.clear();
+    }
     if (changes['visualCheckPoints'] || changes['settings'] || changes['readOnly'] || changes['hasActivePlan']) {
       this.renderVisualCheckPoints();
     }

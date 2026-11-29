@@ -715,6 +715,14 @@ describe('App Route Planner Drawer & Tabs', () => {
     (app as any).editCheckPoint(0, 'eta', '02:30');
     expect((app as any).visualCheckPoints()[0].eta).toBe('02:30');
 
+    // Moving VCP or rotating its label updates visualCheckPoints and marks plan dirty
+    (app as any).onCheckPointMoved({ index: 0, lat: 32.42, lon: 34.92 });
+    (app as any).onCheckPointLabelChanged({ index: 0, lat: 32.43, lon: 34.93, rotation: 35 });
+    expect((app as any).visualCheckPoints()[0].lat).toBe(32.42);
+    expect((app as any).visualCheckPoints()[0].labelPos).toEqual({ lat: 32.43, lon: 34.93 });
+    expect((app as any).visualCheckPoints()[0].labelRotation).toBe(35);
+    expect((app as any).isCurrentPlanDirty()).toBe(true);
+
     // Layers tab includes Visual Checkpoints overlay toggle
     (app as any).activeTab.set('layers');
     fixture.detectChanges();
