@@ -1,6 +1,11 @@
 # Builds the app and publishes it to GitHub Pages on every push to main (or manually from the Actions tab).
-# One-time setup in the repo: Settings → Pages → Source: "GitHub Actions",
-# and Settings → Secrets and variables → Actions → New secret CESIUM_ION_TOKEN.
+#
+# One-time setup in the repo:
+# 1. Settings → Pages → Build and deployment → Source: select "GitHub Actions" (NOT "Deploy from a branch").
+# 2. Settings → Actions → General → Workflow permissions: "Read and write permissions" (or verify Actions are allowed).
+# 3. (Optional) Settings → Secrets and variables → Actions → New repository secret:
+#    - CESIUM_ION_TOKEN: Your Cesium Ion access token (optional, falls back to OpenStreetMap if blank)
+#    - FIREBASE_API_KEY, FIREBASE_AUTH_DOMAIN, etc. (optional, workflow includes default public config)
 name: Deploy to GitHub Pages
 
 on:
@@ -28,14 +33,33 @@ jobs:
           cache: npm
       - run: npm ci
 
-      # environment.ts is git-ignored; recreate it from the secret (empty secret → OpenStreetMap fallback).
-      - name: Write Cesium Ion token
+      # environment.ts is git-ignored; recreate it from secrets or project defaults.
+      - name: Write environment configuration
         env:
           CESIUM_ION_TOKEN: ${{ secrets.CESIUM_ION_TOKEN }}
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          FIREBASE_AUTH_DOMAIN: ${{ secrets.FIREBASE_AUTH_DOMAIN }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          FIREBASE_STORAGE_BUCKET: ${{ secrets.FIREBASE_STORAGE_BUCKET }}
+          FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.FIREBASE_MESSAGING_SENDER_ID }}
+          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
         run: |
           mkdir -p src/environments
-          node -e 'require("fs").writeFileSync("src/environments/environment.ts",
-            "export const environment = { cesiumToken: " + JSON.stringify(process.env.CESIUM_ION_TOKEN || "") + " };\n")'
+          node -e '
+            const env = {
+              cesiumToken: process.env.CESIUM_ION_TOKEN || "",
+              apiKey: process.env.FIREBASE_API_KEY || "AIzaSyAlnYbFQoif0WLsbaAQXsNUAMTvZXN2RTg",
+              authDomain: process.env.FIREBASE_AUTH_DOMAIN || "aya-flights.firebaseapp.com",
+              projectId: process.env.FIREBASE_PROJECT_ID || "aya-flights",
+              storageBucket: process.env.FIREBASE_STORAGE_BUCKET || "aya-flights.firebasestorage.app",
+              messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID || "1070020065920",
+              appId: process.env.FIREBASE_APP_ID || "1:1070020065920:web:0703719f5fcbf3f007c465",
+            };
+            require("fs").writeFileSync(
+              "src/environments/environment.ts",
+              "export const environment = " + JSON.stringify(env, null, 2) + ";\n"
+            );
+          '
 
       # Project sites live at /<repo>/; a <user>.github.io repo lives at the root.
       - name: Build
@@ -44,6 +68,7 @@ jobs:
           case "$REPO" in *.github.io) BASE=/ ;; *) BASE="/$REPO/" ;; esac
           npx ng build --base-href "$BASE"
           touch dist/flight-pattern/browser/.nojekyll
+          cp dist/flight-pattern/browser/index.html dist/flight-pattern/browser/404.html
 
       - uses: actions/upload-pages-artifact@v3
         with:
