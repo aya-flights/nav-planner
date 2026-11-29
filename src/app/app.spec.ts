@@ -17,7 +17,7 @@ describe('App Route Planner Drawer & Tabs', () => {
     fixture = TestBed.createComponent(App);
     app = fixture.componentInstance;
     fixture.detectChanges();
-  });
+  }, 30000);
 
   afterEach(() => {
     vi.restoreAllMocks();

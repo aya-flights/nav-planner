@@ -222,7 +222,7 @@
 
           <!-- TAB 2: ROUTE -->
           @if (activeTab() === 'route') {
-            <div class="tab-pane">
+            <div class="tab-pane route-pane">
               @if (!hasActivePlan()) {
                 <div class="no-plan-route-state">
                   <div class="no-plan-icon">✈</div>
@@ -231,88 +231,92 @@
                   <button type="button" class="primary" (click)="activeTab.set('plans')">Go to Plans</button>
                 </div>
               } @else {
-                @if (readOnly()) {
-                  <div class="mode-bar ro-mode-bar">
-                    <span class="ro-badge">READ ONLY</span>
-                    <span class="hint">Viewing shared plan · Simulator fully enabled</span>
-                  </div>
-                } @else {
-                  <div class="mode-bar">
-                    <button type="button" class="chip" [class.on]="plannerSettings().mapClickAdd" [attr.aria-pressed]="plannerSettings().mapClickAdd" (click)="updatePlannerSetting('mapClickAdd', !plannerSettings().mapClickAdd)">
-                      {{ plannerSettings().mapClickAdd ? 'Map click: Add WP' : 'Map click: Pan only' }}
-                    </button>
-                    <span class="hint">Drag markers · right-click removes last</span>
-                  </div>
-                }
-
-                @if (status(); as msg) {
-                  <div class="status" [class.err]="msg.kind === 'error'" [attr.role]="msg.kind === 'error' ? 'alert' : null" aria-live="polite">
-                    <span>{{ msg.text }}</span>
-                    <button type="button" class="icon-btn" (click)="status.set(null)" aria-label="Dismiss message">✕</button>
-                  </div>
-                }
-
-                <ol class="wp-list" role="list">
-                  @for (w of waypoints(); track $index; let i = $index) {
-                    <li class="wp-entry">
-                      <div class="wp-item">
-                        <span class="idx">{{ i + 1 }}</span>
-                        <input class="name" [disabled]="readOnly()" maxlength="40" [value]="w.name" (change)="edit(i, 'name', $any($event.target).value)" aria-label="Waypoint {{ i + 1 }} name" />
-                        <input class="alt" [disabled]="readOnly()" type="number" step="100" [value]="w.altFt" (change)="edit(i, 'altFt', $any($event.target).value)" aria-label="Waypoint {{ i + 1 }} altitude (ft MSL)" />
-                        <span class="unit">ft</span>
-                        <button type="button" class="icon-btn" (click)="move(i, -1)" [disabled]="readOnly() || $first" title="Move up" aria-label="Move waypoint {{ i + 1 }} up">↑</button>
-                        <button type="button" class="icon-btn" (click)="move(i, 1)" [disabled]="readOnly() || $last" title="Move down" aria-label="Move waypoint {{ i + 1 }} down">↓</button>
-                        <button type="button" class="icon-btn" (click)="remove(i)" [disabled]="readOnly()" title="Remove" aria-label="Remove waypoint {{ i + 1 }}">✕</button>
-                        @if (isLow(w)) { <span class="warn" title="Less than 1000 ft above terrain">LOW</span> }
-                      </div>
-                      @if (!$last && legs()[i]; as leg) {
-                        <div class="leg-row">
-                          <span class="leg-info">{{ fmtDeg(leg.courseDeg) }}° · {{ leg.distanceNm.toFixed(1) }} NM · {{ fmtShort(leg.eteSec) }}</span>
-                          @if (!readOnly()) {
-                            <button type="button" class="leg-add" (click)="insertBetween(i)" title="Insert midpoint" aria-label="Insert waypoint between {{ i + 1 }} and {{ i + 2 }}">+ WP</button>
-                          }
-                        </div>
-                      }
-                    </li>
-                  }
-                </ol>
-
-                @if (approach(); as app) {
-                  <div class="approach-badge">Approach: RWY {{ app.runwayLabel }} ({{ fmtDeg(app.runwayHdg) }}°) · 3° GS from {{ app.fafAltFt }} ft</div>
-                }
-
-                @if (profileChart(); as prof) {
-                  <figure class="profile">
-                    <svg viewBox="0 0 300 68" role="img" aria-label="Vertical route elevation and terrain clearance profile">
-                      <title>Route elevation from {{ prof.minAlt }} ft to {{ prof.maxAlt }} ft MSL</title>
-                      <path [attr.d]="prof.terrainPath" fill="#6b5239" opacity="0.7" />
-                      @for (seg of prof.segments; track $index) {
-                        <line [attr.x1]="seg.x1" [attr.y1]="seg.y1" [attr.x2]="seg.x2" [attr.y2]="seg.y2"
-                          [attr.stroke]="seg.low ? '#e55' : '#4da3ff'" stroke-width="2" />
-                      }
-                      @for (dot of prof.dots; track $index) {
-                        <circle [attr.cx]="dot.cx" [attr.cy]="dot.cy" r="2.8" [attr.fill]="dot.low ? '#e55' : '#ffd84d'" />
-                      }
-                    </svg>
-                    <figcaption class="profile-cap">
-                      <span>Terrain profile ({{ prof.minAlt }}–{{ prof.maxAlt }} ft MSL)</span>
-                    </figcaption>
-                  </figure>
-                }
-
-                <p class="summary">{{ summary() }}</p>
-
-                <div class="row">
-                  <button type="button" class="primary" (click)="fly()" [disabled]="waypoints().length < 2">✈ Fly route</button>
+                <div class="route-scrollable">
                   @if (readOnly()) {
-                    <button type="button" (click)="forkPlan()" title="Make an editable copy for yourself">Duplicate to Edit</button>
-                    <button type="button" (click)="exportRoute()" [disabled]="!waypoints().length">Export</button>
+                    <div class="mode-bar ro-mode-bar">
+                      <span class="ro-badge">READ ONLY</span>
+                      <span class="hint">Viewing shared plan · Simulator fully enabled</span>
+                    </div>
                   } @else {
-                    <button type="button" (click)="undo()" [disabled]="!canUndo()" title="Undo (Ctrl/Cmd+Z)">Undo</button>
-                    <button type="button" (click)="requestClear()" [disabled]="!waypoints().length">Clear</button>
-                    <button type="button" (click)="exportRoute()" [disabled]="!waypoints().length">Export</button>
-                    <label class="btn" tabindex="0" (keydown.enter)="$any($event.currentTarget).click()">Import<input type="file" accept=".json,application/json" hidden (change)="importRoute($any($event.target))" /></label>
+                    <div class="mode-bar">
+                      <button type="button" class="chip" [class.on]="plannerSettings().mapClickAdd" [attr.aria-pressed]="plannerSettings().mapClickAdd" (click)="updatePlannerSetting('mapClickAdd', !plannerSettings().mapClickAdd)">
+                        {{ plannerSettings().mapClickAdd ? 'Map click: Add WP' : 'Map click: Pan only' }}
+                      </button>
+                      <span class="hint">Drag markers · right-click removes last</span>
+                    </div>
                   }
+
+                  @if (status(); as msg) {
+                    <div class="status" [class.err]="msg.kind === 'error'" [attr.role]="msg.kind === 'error' ? 'alert' : null" aria-live="polite">
+                      <span>{{ msg.text }}</span>
+                      <button type="button" class="icon-btn" (click)="status.set(null)" aria-label="Dismiss message">✕</button>
+                    </div>
+                  }
+
+                  <ol class="wp-list" role="list">
+                    @for (w of waypoints(); track $index; let i = $index) {
+                      <li class="wp-entry">
+                        <div class="wp-item">
+                          <span class="idx">{{ i + 1 }}</span>
+                          <input class="name" [disabled]="readOnly()" maxlength="40" [value]="w.name" (change)="edit(i, 'name', $any($event.target).value)" aria-label="Waypoint {{ i + 1 }} name" />
+                          <input class="alt" [disabled]="readOnly()" type="number" step="100" [value]="w.altFt" (change)="edit(i, 'altFt', $any($event.target).value)" aria-label="Waypoint {{ i + 1 }} altitude (ft MSL)" />
+                          <span class="unit">ft</span>
+                          <button type="button" class="icon-btn" (click)="move(i, -1)" [disabled]="readOnly() || $first" title="Move up" aria-label="Move waypoint {{ i + 1 }} up">↑</button>
+                          <button type="button" class="icon-btn" (click)="move(i, 1)" [disabled]="readOnly() || $last" title="Move down" aria-label="Move waypoint {{ i + 1 }} down">↓</button>
+                          <button type="button" class="icon-btn" (click)="remove(i)" [disabled]="readOnly()" title="Remove" aria-label="Remove waypoint {{ i + 1 }}">✕</button>
+                          @if (isLow(w)) { <span class="warn" title="Less than 1000 ft above terrain">LOW</span> }
+                        </div>
+                        @if (!$last && legs()[i]; as leg) {
+                          <div class="leg-row">
+                            <span class="leg-info">{{ fmtDeg(leg.courseDeg) }}° · {{ leg.distanceNm.toFixed(1) }} NM · {{ fmtShort(leg.eteSec) }}</span>
+                            @if (!readOnly()) {
+                              <button type="button" class="leg-add" (click)="insertBetween(i)" title="Insert midpoint" aria-label="Insert waypoint between {{ i + 1 }} and {{ i + 2 }}">+ WP</button>
+                            }
+                          </div>
+                        }
+                      </li>
+                    }
+                  </ol>
+
+                  @if (approach(); as app) {
+                    <div class="approach-badge">Approach: RWY {{ app.runwayLabel }} ({{ fmtDeg(app.runwayHdg) }}°) · 3° GS from {{ app.fafAltFt }} ft</div>
+                  }
+
+                  @if (profileChart(); as prof) {
+                    <figure class="profile">
+                      <svg viewBox="0 0 300 68" role="img" aria-label="Vertical route elevation and terrain clearance profile">
+                        <title>Route elevation from {{ prof.minAlt }} ft to {{ prof.maxAlt }} ft MSL</title>
+                        <path [attr.d]="prof.terrainPath" fill="#6b5239" opacity="0.7" />
+                        @for (seg of prof.segments; track $index) {
+                          <line [attr.x1]="seg.x1" [attr.y1]="seg.y1" [attr.x2]="seg.x2" [attr.y2]="seg.y2"
+                            [attr.stroke]="seg.low ? '#e55' : '#4da3ff'" stroke-width="2" />
+                        }
+                        @for (dot of prof.dots; track $index) {
+                          <circle [attr.cx]="dot.cx" [attr.cy]="dot.cy" r="2.8" [attr.fill]="dot.low ? '#e55' : '#ffd84d'" />
+                        }
+                      </svg>
+                      <figcaption class="profile-cap">
+                        <span>Terrain profile ({{ prof.minAlt }}–{{ prof.maxAlt }} ft MSL)</span>
+                      </figcaption>
+                    </figure>
+                  }
+                </div>
+
+                <!-- Pinned Route Footer -->
+                <div class="route-footer">
+                  <p class="summary">{{ summary() }}</p>
+                  <div class="row">
+                    <button type="button" class="primary" (click)="fly()" [disabled]="waypoints().length < 2">✈ Fly route</button>
+                    @if (readOnly()) {
+                      <button type="button" (click)="forkPlan()" title="Make an editable copy for yourself">Duplicate to Edit</button>
+                      <button type="button" (click)="exportRoute()" [disabled]="!waypoints().length">Export</button>
+                    } @else {
+                      <button type="button" (click)="undo()" [disabled]="!canUndo()" title="Undo (Ctrl/Cmd+Z)">Undo</button>
+                      <button type="button" (click)="requestClear()" [disabled]="!waypoints().length">Clear</button>
+                      <button type="button" (click)="exportRoute()" [disabled]="!waypoints().length">Export</button>
+                      <label class="btn" tabindex="0" (keydown.enter)="$any($event.currentTarget).click()">Import<input type="file" accept=".json,application/json" hidden (change)="importRoute($any($event.target))" /></label>
+                    }
+                  </div>
                 </div>
               }
             </div>
