@@ -44,7 +44,9 @@ describe('App Route Planner Drawer & Tabs', () => {
     expect(el.querySelector('.wp-list')).toBeNull();
     const plansGroupTitles = Array.from(el.querySelectorAll('.group-title')).map(e => e.textContent?.trim());
     expect(plansGroupTitles).toContain('Pilot Account');
-    expect(plansGroupTitles).toContain('Current Plan');
+    // When logged out, Current Plan and User Plans should be hidden
+    expect(plansGroupTitles).not.toContain('Current Plan');
+    expect(plansGroupTitles).not.toContain('User Plans');
 
     // Switch to Route tab
     (app as any).activeTab.set('route');
@@ -271,6 +273,10 @@ describe('App Route Planner Drawer & Tabs', () => {
   });
 
   it('should open New Plan modal and create plan from ICAO and CVFR codes', () => {
+    // Authenticate user to show Current Plan section
+    (app as any).auth.currentUser.set({ uid: 'pilot1', displayName: 'Test Pilot', email: 'pilot@example.com' });
+    fixture.detectChanges();
+
     const el: HTMLElement = fixture.nativeElement;
     (app as any).activeTab.set('plans');
     fixture.detectChanges();
@@ -341,5 +347,106 @@ describe('App Route Planner Drawer & Tabs', () => {
 
     expect((app as any).waypoints()[1].dataBoxPos).toEqual({ lat: 32.82, lon: 35.05 });
     expect((app as any).waypoints()[1].dataBoxRotation).toBe(-15);
+  });
+
+  it('should handle authenticated state in Plans tab with Current Plan and User Plans', async () => {
+    // Authenticate user
+    (app as any).auth.currentUser.set({ uid: 'user123', displayName: 'Captain Aya', email: 'aya@example.com' });
+    (app as any).activeTab.set('plans');
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+    const titles = Array.from(el.querySelectorAll('.group-title')).map(e => e.textContent?.trim());
+    expect(titles).toContain('Current Plan');
+    expect(titles).toContain('User Plans');
+
+    // Check share plan button and remove plan button exist
+    const shareBtn = el.querySelector('.btn-share-plan') as HTMLButtonElement;
+    expect(shareBtn).toBeTruthy();
+    const removeBtn = el.querySelector('.btn-remove-plan') as HTMLButtonElement;
+    expect(removeBtn).toBeTruthy();
+  });
+
+  it('should confirm before loading a plan if current plan has unsaved changes', async () => {
+    (app as any).auth.currentUser.set({ uid: 'user123', displayName: 'Captain Aya', email: 'aya@example.com' });
+    const initialWps = [{ name: 'LLHZ', lat: 32.18, lon: 34.83, altFt: 800 }];
+    (app as any).waypoints.set(initialWps);
+    (app as any).planSnapshot = (app as any).takePlanSnapshot();
+
+    const targetPlan = {
+      id: 'plan-2',
+      name: 'North Route',
+      ownerUid: 'user123',
+      authorName: 'Captain Aya',
+      isPublic: true,
+      createdAt: '2026-01-01',
+      updatedAt: '2026-01-01',
+      waypoints: [{ name: 'LLHA', lat: 32.81, lon: 35.04, altFt: 1000 }],
+    };
+
+    // Case 1: No changes -> loads without prompt
+    const confirmSpy = vi.spyOn(window, 'confirm');
+    await (app as any).loadPlan(targetPlan);
+    expect(confirmSpy).not.toHaveBeenCalled();
+    expect((app as any).activePlan()?.id).toBe('plan-2');
+
+    // Case 2: Make unsaved changes
+    (app as any).waypoints.set([
+      { name: 'LLHA', lat: 32.81, lon: 35.04, altFt: 1000 },
+      { name: 'HADRA', lat: 32.44, lon: 34.91, altFt: 1200 },
+    ]);
+    expect((app as any).isCurrentPlanDirty()).toBe(true);
+
+    const anotherPlan = {
+      id: 'plan-3',
+      name: 'South Route',
+      ownerUid: 'user123',
+      authorName: 'Captain Aya',
+      isPublic: true,
+      createdAt: '2026-01-01',
+      updatedAt: '2026-01-01',
+      waypoints: [{ name: 'LLER', lat: 29.72, lon: 35.00, altFt: 500 }],
+    };
+
+    // User cancels confirmation -> load aborted
+    confirmSpy.mockReturnValueOnce(false);
+    await (app as any).loadPlan(anotherPlan);
+    expect(confirmSpy).toHaveBeenCalled();
+    expect((app as any).activePlan()?.id).toBe('plan-2');
+
+    // User confirms -> load proceeds
+    confirmSpy.mockReturnValueOnce(true);
+    await (app as any).loadPlan(anotherPlan);
+    expect((app as any).activePlan()?.id).toBe('plan-3');
+    expect((app as any).waypoints().length).toBe(1);
+    expect((app as any).waypoints()[0].name).toBe('LLER');
+  });
+
+  it('should remove current plan from screen and delete from store', async () => {
+    (app as any).auth.currentUser.set({ uid: 'user123', displayName: 'Captain Aya', email: 'aya@example.com' });
+    const deleteSpy = vi.spyOn((app as any).planService, 'deletePlan').mockResolvedValue(undefined);
+    vi.spyOn((app as any), 'loadUserPlans').mockResolvedValue(undefined);
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+
+    const activePlanObj = {
+      id: 'plan-to-remove',
+      name: 'Plan To Remove',
+      ownerUid: 'user123',
+      authorName: 'Captain Aya',
+      isPublic: true,
+      createdAt: '2026-01-01',
+      updatedAt: '2026-01-01',
+      waypoints: [{ name: 'LLHZ', lat: 32.18, lon: 34.83, altFt: 800 }],
+    };
+
+    (app as any).activePlan.set(activePlanObj);
+    (app as any).waypoints.set(activePlanObj.waypoints);
+
+    await (app as any).removeCurrentPlan();
+
+    expect(deleteSpy).toHaveBeenCalledWith('plan-to-remove');
+    expect((app as any).activePlan()).toBeNull();
+    expect((app as any).waypoints().length).toBe(0);
+    expect((app as any).currentLocalPlanName()).toBe('Plan 1');
   });
 });

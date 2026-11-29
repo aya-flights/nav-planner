@@ -102,6 +102,31 @@ export class App implements AfterViewInit, OnDestroy {
     return `${window.location.origin}${window.location.pathname}?plan=${id}`;
   });
 
+  private planSnapshot: string | null = null;
+
+  private takePlanSnapshot(): string {
+    return JSON.stringify({
+      name: this.currentLocalPlanName(),
+      waypoints: (this.waypoints() || []).map((w) => ({
+        name: w.name,
+        lat: Number(w.lat?.toFixed(5)),
+        lon: Number(w.lon?.toFixed(5)),
+        altFt: Math.round(w.altFt || 0),
+        dataBoxPos: w.dataBoxPos ? { lat: Number(w.dataBoxPos.lat.toFixed(5)), lon: Number(w.dataBoxPos.lon.toFixed(5)) } : undefined,
+        dataBoxRotation: w.dataBoxRotation !== undefined ? Math.round(w.dataBoxRotation) : undefined,
+        doghousePos: w.doghousePos ? { lat: Number(w.doghousePos.lat.toFixed(5)), lon: Number(w.doghousePos.lon.toFixed(5)) } : undefined,
+        doghouseRotation: w.doghouseRotation !== undefined ? Math.round(w.doghouseRotation) : undefined,
+      })),
+      speeds: this.speeds(),
+      wind: this.wind(),
+    });
+  }
+
+  protected isCurrentPlanDirty(): boolean {
+    if (!this.planSnapshot) return false;
+    return this.takePlanSnapshot() !== this.planSnapshot;
+  }
+
   constructor() {
     effect(() => {
       const user = this.auth.currentUser();
@@ -113,6 +138,7 @@ export class App implements AfterViewInit, OnDestroy {
         }
       }
     });
+    this.planSnapshot = this.takePlanSnapshot();
   }
 
   // Layers state
@@ -713,12 +739,19 @@ export class App implements AfterViewInit, OnDestroy {
     if (plan.speeds) this.speeds.set(plan.speeds);
     if (plan.wind) this.wind.set(plan.wind);
     saveRoute(plan.waypoints);
+    this.planSnapshot = this.takePlanSnapshot();
     this.draw();
     this.refreshTerrainProfile();
     this.overview();
   }
 
   protected loadPlan(plan: NavigationPlan) {
+    if (this.isCurrentPlanDirty()) {
+      const ok = confirm(
+        `You have unsaved changes in "${this.currentLocalPlanName()}". Loading "${plan.name}" will discard your changes. Are you sure you want to proceed?`
+      );
+      if (!ok) return;
+    }
     this.applyPlan(plan);
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
@@ -747,6 +780,10 @@ export class App implements AfterViewInit, OnDestroy {
   }
 
   protected openNewPlanModal() {
+    if (!this.auth.isAuthenticated()) {
+      this.notify('Please sign in to add plans', 'info');
+      return;
+    }
     const count = (this.userPlans().length || 0) + 1;
     this.newPlanNameInput.set(`Plan ${count}`);
     this.newPlanCodesInput.set('');
@@ -795,6 +832,7 @@ export class App implements AfterViewInit, OnDestroy {
     }
 
     this.update(waypoints);
+    this.planSnapshot = this.takePlanSnapshot();
     this.closeNewPlanModal();
     this.activeTab.set('route');
     this.overview();
@@ -846,6 +884,8 @@ export class App implements AfterViewInit, OnDestroy {
         });
         const updated = await this.planService.getPlan(current.id);
         if (updated) this.activePlan.set(updated);
+        this.currentLocalPlanName.set(name);
+        this.planSnapshot = this.takePlanSnapshot();
         this.notify(`Plan "${name}" updated successfully`);
       } else {
         const newId = await this.planService.createPlan({
@@ -861,7 +901,9 @@ export class App implements AfterViewInit, OnDestroy {
         });
         const created = await this.planService.getPlan(newId);
         if (created) this.activePlan.set(created);
+        this.currentLocalPlanName.set(name);
         this.readOnly.set(false);
+        this.planSnapshot = this.takePlanSnapshot();
         if (typeof window !== 'undefined') {
           const url = new URL(window.location.href);
           url.searchParams.set('plan', newId);
@@ -875,6 +917,132 @@ export class App implements AfterViewInit, OnDestroy {
       this.notify(`Failed to save plan: ${err?.message || err}`, 'error');
     } finally {
       this.savingPlan.set(false);
+    }
+  }
+
+  protected async shareCurrentPlan() {
+    if (!this.auth.isAuthenticated()) {
+      this.notify('Please sign in to share plans', 'info');
+      return;
+    }
+    if (this.waypoints().length < 2) {
+      this.notify('Please add at least 2 waypoints before sharing', 'info');
+      return;
+    }
+
+    let planId = this.activePlan()?.id;
+    if (!planId) {
+      try {
+        this.savingPlan.set(true);
+        const name = this.currentLocalPlanName() || 'Plan 1';
+        planId = await this.planService.createPlan({
+          name,
+          authorName: this.auth.displayName(),
+          authorEmail: this.auth.currentUser()?.email || undefined,
+          ownerUid: this.auth.uid()!,
+          isPublic: true,
+          speeds: this.speeds(),
+          wind: this.wind(),
+          waypoints: this.waypoints(),
+        });
+        const created = await this.planService.getPlan(planId);
+        if (created) this.activePlan.set(created);
+        this.planSnapshot = this.takePlanSnapshot();
+        await this.loadUserPlans();
+        if (typeof window !== 'undefined') {
+          const url = new URL(window.location.href);
+          url.searchParams.set('plan', planId);
+          window.history.replaceState({}, '', url.toString());
+        }
+      } catch (err: any) {
+        this.notify(`Failed to save plan before sharing: ${err?.message || err}`, 'error');
+        return;
+      } finally {
+        this.savingPlan.set(false);
+      }
+    } else if (this.isCurrentPlanDirty()) {
+      try {
+        this.savingPlan.set(true);
+        await this.planService.updatePlan(planId, {
+          name: this.currentLocalPlanName(),
+          speeds: this.speeds(),
+          wind: this.wind(),
+          waypoints: this.waypoints(),
+        });
+        const updated = await this.planService.getPlan(planId);
+        if (updated) this.activePlan.set(updated);
+        this.planSnapshot = this.takePlanSnapshot();
+        await this.loadUserPlans();
+      } catch (err: any) {
+        this.notify(`Failed to update plan before sharing: ${err?.message || err}`, 'error');
+        return;
+      } finally {
+        this.savingPlan.set(false);
+      }
+    }
+
+    this.sharePlanId.set(planId);
+    this.shareCopied.set(false);
+    this.shareDialog()?.nativeElement.showModal();
+
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      const url = `${window.location.origin}${window.location.pathname}?plan=${planId}`;
+      try {
+        await navigator.clipboard.writeText(url);
+        this.shareCopied.set(true);
+        this.notify('Share link copied to clipboard!');
+      } catch {
+        // Fallback: dialog shows the URL
+      }
+    }
+  }
+
+  protected clearCurrentPlanFromScreen() {
+    this.activePlan.set(null);
+    this.currentLocalPlanName.set('Plan 1');
+    this.planNameInput.set('Plan 1');
+    this.readOnly.set(false);
+    this.update([]);
+    this.planSnapshot = this.takePlanSnapshot();
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('plan');
+      window.history.replaceState({}, '', url.toString());
+    }
+    if (this.viewer) {
+      this.overview();
+    }
+  }
+
+  protected async removeCurrentPlan() {
+    if (!this.auth.isAuthenticated()) {
+      this.notify('Please sign in to manage plans', 'info');
+      return;
+    }
+    const cur = this.activePlan();
+    const name = cur?.name || this.currentLocalPlanName();
+    const isSaved = !!cur?.id;
+
+    if (this.waypoints().length === 0 && !isSaved) {
+      this.notify('No active plan on screen to remove', 'info');
+      return;
+    }
+
+    const confirmMsg = isSaved
+      ? `Are you sure you want to remove plan "${name}"? This will delete it from the cloud store and remove it from the screen.`
+      : `Are you sure you want to clear "${name}" from the screen?`;
+
+    if (!confirm(confirmMsg)) return;
+
+    try {
+      if (cur?.id) {
+        await this.planService.deletePlan(cur.id);
+        await this.loadUserPlans();
+      }
+      this.clearCurrentPlanFromScreen();
+      this.notify(`Plan "${name}" removed`);
+    } catch (err: any) {
+      this.notify(`Failed to remove plan: ${err?.message || err}`, 'error');
     }
   }
 
@@ -908,16 +1076,17 @@ export class App implements AfterViewInit, OnDestroy {
 
   protected async deletePlan(plan: NavigationPlan) {
     if (!plan.id) return;
-    if (!confirm(`Are you sure you want to delete plan "${plan.name}"?`)) return;
+    const isCurrent = this.activePlan()?.id === plan.id;
+    const confirmMsg = isCurrent
+      ? `Are you sure you want to delete plan "${plan.name}"? This will delete it from the store and remove it from the screen.`
+      : `Are you sure you want to delete plan "${plan.name}"? This will delete it from the store.`;
+
+    if (!confirm(confirmMsg)) return;
+
     try {
       await this.planService.deletePlan(plan.id);
-      if (this.activePlan()?.id === plan.id) {
-        this.activePlan.set(null);
-        if (typeof window !== 'undefined') {
-          const url = new URL(window.location.href);
-          url.searchParams.delete('plan');
-          window.history.replaceState({}, '', url.toString());
-        }
+      if (isCurrent) {
+        this.clearCurrentPlanFromScreen();
       }
       await this.loadUserPlans();
       this.notify(`Plan "${plan.name}" deleted`);

@@ -702,6 +702,61 @@ dialog.modal::backdrop { background: rgba(0, 0, 0, .55); backdrop-filter: blur(2
   color: #f87171;
 }
 
+.plan-item-load-btn {
+  font-size: 11px;
+  padding: 2px 7px;
+  background: #1e293b;
+  border: 1px solid #334155;
+  color: #93c5fd;
+  border-radius: 4px;
+  cursor: pointer;
+  font-weight: 500;
+  transition: all 0.15s ease;
+}
+.plan-item-load-btn:hover {
+  background: #2563eb;
+  border-color: #3b82f6;
+  color: #fff;
+}
+
+.btn-share-plan {
+  background: #1e293b;
+  border: 1px solid #3b82f6;
+  color: #60a5fa;
+  border-radius: 4px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.btn-share-plan:hover:not(:disabled) {
+  background: #2563eb;
+  color: #fff;
+}
+
+.btn-remove-plan.danger-btn {
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  color: #f87171;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.btn-remove-plan.danger-btn:hover:not(:disabled) {
+  background: #ef4444;
+  color: #fff;
+  border-color: #ef4444;
+}
+
+.unsaved-badge {
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(245, 158, 11, 0.2);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+
 /* Plan Modals */
 dialog.plan-modal {
   width: 90vw;

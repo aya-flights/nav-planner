@@ -95,79 +95,84 @@
                 }
               </div>
 
-              <!-- Active Plan Section -->
-              <div class="settings-group">
-                <div class="group-title-row">
-                  <span class="group-title">Current Plan</span>
-                  <button type="button" class="btn-new-plan" (click)="openNewPlanModal()" title="Create a new flight plan">+ New Plan</button>
-                </div>
-                <div class="active-plan-status">
-                  @if (activePlan(); as cur) {
-                    <div class="active-plan-header">
-                      <span class="active-plan-title">{{ cur.name }}</span>
-                      <span class="plan-owner-tag" [class.own]="cur.ownerUid === auth.uid()">
-                        {{ cur.ownerUid === auth.uid() ? 'Your Plan' : 'By ' + cur.authorName }}
-                      </span>
-                    </div>
-                    @if (cur.description) {
-                      <p class="active-plan-desc">{{ cur.description }}</p>
-                    }
-                    <div class="plan-summary-metrics">
-                      <span>{{ waypoints().length }} waypoints</span>
-                      <span>·</span>
-                      <span>{{ totalNm().toFixed(1) }} NM</span>
-                      <span>·</span>
-                      <span>{{ fmt(duration()) }}</span>
-                    </div>
-                  } @else {
-                    <div class="active-plan-header">
-                      <span class="active-plan-title">{{ currentLocalPlanName() }}</span>
-                      <span class="plan-owner-tag">Not Saved to Cloud</span>
-                    </div>
-                    <div class="plan-summary-metrics">
-                      <span>{{ waypoints().length }} waypoints</span>
-                      <span>·</span>
-                      <span>{{ totalNm().toFixed(1) }} NM</span>
-                      <span>·</span>
-                      <span>{{ fmt(duration()) }}</span>
-                    </div>
-                  }
-
-                  <div class="plan-action-btns">
-                    <button type="button" class="new-plan-btn" (click)="openNewPlanModal()" title="Create a new flight plan">
-                      New Plan
-                    </button>
-                    @if (readOnly()) {
-                      <button type="button" class="primary" (click)="forkPlan()" title="Duplicate to create your own editable copy">
-                        Duplicate to Edit
-                      </button>
-                      @if (activePlan()) {
-                        <button type="button" (click)="openShareModal()">
-                          Share Link
-                        </button>
-                      }
-                    } @else {
-                      <button type="button" class="primary" [disabled]="!auth.isAuthenticated() || waypoints().length < 2" (click)="openSaveModal(false)" title="Save plan to cloud">
-                        {{ activePlan() ? 'Update Cloud Plan' : 'Save Plan' }}
-                      </button>
-                      @if (activePlan()) {
-                        <button type="button" [disabled]="!auth.isAuthenticated()" (click)="openSaveModal(true)" title="Save as a new plan copy">
-                          Save As…
-                        </button>
-                        <button type="button" (click)="openShareModal()" title="Share plan link">
-                          Share Link
-                        </button>
-                      }
-                    }
-                  </div>
-                </div>
-              </div>
-
-              <!-- Saved Plans List Section -->
+              <!-- Only show Current Plan and User Plans if user is authenticated -->
               @if (auth.isAuthenticated()) {
+                <!-- Current Plan Section -->
                 <div class="settings-group">
                   <div class="group-title-row">
-                    <span class="group-title">My Saved Plans</span>
+                    <span class="group-title">Current Plan</span>
+                    <button type="button" class="btn-new-plan" (click)="openNewPlanModal()" title="Create a new flight plan">+ New Plan</button>
+                  </div>
+                  <div class="active-plan-status">
+                    @if (activePlan(); as cur) {
+                      <div class="active-plan-header">
+                        <span class="active-plan-title">{{ cur.name }}</span>
+                        @if (isCurrentPlanDirty()) {
+                          <span class="unsaved-badge" title="You have unsaved changes">Unsaved</span>
+                        }
+                        <span class="plan-owner-tag" [class.own]="cur.ownerUid === auth.uid()">
+                          {{ cur.ownerUid === auth.uid() ? 'Your Plan' : 'By ' + cur.authorName }}
+                        </span>
+                      </div>
+                      @if (cur.description) {
+                        <p class="active-plan-desc">{{ cur.description }}</p>
+                      }
+                      <div class="plan-summary-metrics">
+                        <span>{{ waypoints().length }} waypoints</span>
+                        <span>·</span>
+                        <span>{{ totalNm().toFixed(1) }} NM</span>
+                        <span>·</span>
+                        <span>{{ fmt(duration()) }}</span>
+                      </div>
+                    } @else {
+                      <div class="active-plan-header">
+                        <span class="active-plan-title">{{ currentLocalPlanName() }}</span>
+                        @if (isCurrentPlanDirty() && waypoints().length > 0) {
+                          <span class="unsaved-badge" title="You have unsaved changes">Unsaved</span>
+                        }
+                        <span class="plan-owner-tag">Not Saved to Cloud</span>
+                      </div>
+                      <div class="plan-summary-metrics">
+                        <span>{{ waypoints().length }} waypoints</span>
+                        <span>·</span>
+                        <span>{{ totalNm().toFixed(1) }} NM</span>
+                        <span>·</span>
+                        <span>{{ fmt(duration()) }}</span>
+                      </div>
+                    }
+
+                    <div class="plan-action-btns">
+                      <button type="button" class="btn-share-plan" (click)="shareCurrentPlan()" [disabled]="waypoints().length === 0" title="Share current plan with others via link">
+                        Share Plan
+                      </button>
+                      <button type="button" class="new-plan-btn" (click)="openNewPlanModal()" title="Create a new flight plan">
+                        New Plan
+                      </button>
+                      @if (readOnly()) {
+                        <button type="button" class="primary" (click)="forkPlan()" title="Duplicate to create your own editable copy">
+                          Duplicate to Edit
+                        </button>
+                      } @else {
+                        <button type="button" class="primary" [disabled]="waypoints().length < 2" (click)="openSaveModal(false)" title="Save plan to cloud">
+                          {{ activePlan() ? 'Update Cloud Plan' : 'Save Plan' }}
+                        </button>
+                        @if (activePlan()) {
+                          <button type="button" (click)="openSaveModal(true)" title="Save as a new plan copy">
+                            Save As…
+                          </button>
+                        }
+                      }
+                      <button type="button" class="btn-remove-plan danger-btn" (click)="removeCurrentPlan()" [disabled]="waypoints().length === 0 && !activePlan()" title="Remove plan from screen and delete from store">
+                        Remove Plan
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- User Plans List Section -->
+                <div class="settings-group">
+                  <div class="group-title-row">
+                    <span class="group-title">User Plans</span>
                     <button type="button" class="refresh-btn icon-btn" (click)="loadUserPlans()" [disabled]="loadingPlans()" title="Refresh plans list">↻</button>
                   </div>
 
@@ -193,7 +198,7 @@
                             </div>
                           </div>
                           <div class="plan-item-actions">
-                            <button type="button" class="icon-btn action-btn" (click)="loadPlan(p)" title="Load route">📂</button>
+                            <button type="button" class="plan-item-load-btn" (click)="loadPlan(p)" title="Load this plan">Load</button>
                             <button type="button" class="icon-btn action-btn" (click)="openShareModal(p)" title="Share link">🔗</button>
                             <button type="button" class="icon-btn action-btn danger-icon" (click)="deletePlan(p)" title="Delete plan">🗑</button>
                           </div>
