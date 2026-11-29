@@ -19,11 +19,6 @@ export interface PlannerSettings {
   doghouseFontWeight: TextWeight;  // default: 'normal'
   doghouseOpacity: number;         // default: 100 (percentage 0 to 100)
 
-  // Leg connector (Doghouse leader line)
-  doghouseConnectorColor: string;  // default: '#475569'
-  doghouseConnectorStyle: DashStyle; // default: 'dashed' ('4, 4')
-  doghouseConnectorLineWidth: number; // default: 1.5 (px)
-
   // Waypoint (Data Box / Marker)
   waypointCircleRadius: number;    // default: 30 (px)
   waypointFrameColor: string;      // default: '#3b82f6'
@@ -44,9 +39,6 @@ export const DEFAULT_PLANNER_SETTINGS: PlannerSettings = {
   doghouseTextSize: 11,
   doghouseFontWeight: 'normal',
   doghouseOpacity: 100,
-  doghouseConnectorColor: '#475569',
-  doghouseConnectorStyle: 'dashed',
-  doghouseConnectorLineWidth: 1.5,
   waypointCircleRadius: 30,
   waypointFrameColor: '#3b82f6',
   waypointTextSize: 12,

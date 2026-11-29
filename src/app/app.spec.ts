@@ -94,17 +94,24 @@ describe('App Route Planner Drawer & Tabs', () => {
     (app as any).activeTab.set('settings');
     fixture.detectChanges();
     const settingsGroupTitles = Array.from(el.querySelectorAll('.group-title')).map(e => e.textContent?.trim());
-    expect(settingsGroupTitles).toEqual(['General', 'Leg', 'Leg Info', 'Waypoint']);
+    expect(settingsGroupTitles).toEqual(['Leg', 'Leg Info', 'Waypoint']);
+
+    // Map click checkbox and Leg connector row should be removed from Settings
+    expect(el.querySelector('#cfg-map-click')).toBeNull();
 
     // Check descriptors
     const descriptors = Array.from(el.querySelectorAll('.descriptor-label')).map(e => e.textContent?.trim());
     expect(descriptors).toContain('Leg');
     expect(descriptors).toContain('Leg Info');
-    expect(descriptors).toContain('Leg connector');
+    expect(descriptors).not.toContain('Leg connector');
 
     // Check compact single-row controls exist for each descriptor row
     const compactRows = el.querySelectorAll('.compact-line-row');
-    expect(compactRows.length).toBe(3); // Leg, Leg Info, Leg connector
+    expect(compactRows.length).toBe(2); // Leg, Leg Info
+
+    const tickInput = el.querySelector('#cfg-leg-tick-interval') as HTMLInputElement | null;
+    expect(tickInput).toBeTruthy();
+    expect(tickInput?.value).toBe('1');
 
     compactRows.forEach(row => {
       expect(row.querySelector('input[type="color"]')).toBeTruthy();

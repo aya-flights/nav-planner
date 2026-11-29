@@ -109,13 +109,19 @@ describe('PlannerMap', () => {
     expect(markers.length).toBe(2); // 3 waypoints = 2 legs = 2 doghouses
     expect(lines.length).toBe(2);   // 2 leader lines connecting legs to doghouses
 
-    // Check leader line options
+    // Check leader line options: fixed dashed, 1px, black, hidden by default
     expect(lines[0].options.dashArray).toBe('4, 4');
-    expect(lines[0].options.color).toBe('#475569');
+    expect(lines[0].options.weight).toBe(1);
+    expect(lines[0].options.color).toBe('#000000');
+    expect(lines[0].options.opacity).toBe(0);
 
-    // Check first doghouse marker is draggable
+    // Check first doghouse marker is draggable and shows leader line while dragging
     const firstMarker = markers[0];
     expect(firstMarker.options.draggable).toBe(true);
+    firstMarker.fire('dragstart');
+    expect(lines[0].options.opacity).toBeGreaterThan(0);
+    firstMarker.fire('dragend');
+    expect(lines[0].options.opacity).toBe(0);
 
     const icon = firstMarker.options.icon as L.DivIcon;
     const html = icon.options.html as string;
@@ -171,11 +177,18 @@ describe('PlannerMap', () => {
     expect(markers.length).toBe(1);
     expect(lines.length).toBe(1);
 
-    // Leader lines have dashed styling
-    expect(lines[0].options.dashArray).toBe('3, 3');
+    // Leader lines have fixed dashed, 1px, black styling, hidden by default
+    expect(lines[0].options.dashArray).toBe('4, 4');
+    expect(lines[0].options.weight).toBe(1);
+    expect(lines[0].options.color).toBe('#000000');
+    expect(lines[0].options.opacity).toBe(0);
 
-    // All databox markers must be draggable
+    // All databox markers must be draggable and show leader line while dragging
     expect(markers.every(m => m.options.draggable === true)).toBe(true);
+    markers[0].fire('dragstart');
+    expect(lines[0].options.opacity).toBeGreaterThan(0);
+    markers[0].fire('dragend');
+    expect(lines[0].options.opacity).toBe(0);
 
     // HADRA databox has name, cumulative ETE, white background, bottom-right handle, font-weight: 400
     const hadraIcon = markers[0].options.icon as L.DivIcon;

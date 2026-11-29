@@ -795,13 +795,13 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
         const textSize = cfg.waypointTextSize || 12;
         const wpWeight = cfg.waypointFontWeight === 'bold' ? '700' : (cfg.waypointFontWeight === 'semibold' ? '600' : '400');
 
-        // Dashed connector line between waypoint circle and databox
+        // Dashed connector line between waypoint circle and databox (visible only while dragging)
         const wpLatLng = L.latLng(wp.lat, wp.lon);
         leaderLine = L.polyline([wpLatLng, dataBoxPos], {
-          color: cfg.waypointFrameColor,
-          weight: 1.5,
-          dashArray: '3, 3',
-          opacity: 0.85,
+          color: '#000000',
+          weight: 1,
+          dashArray: '4, 4',
+          opacity: 0,
           interactive: false,
         });
         this.wpDataBoxLayerGroup.addLayer(leaderLine);
@@ -853,6 +853,10 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
           zIndexOffset: 600, // DataBox above markers
         });
 
+        dataBoxMarker.on('dragstart', () => {
+          leaderLine?.setStyle({ opacity: 0.85 });
+        });
+
         dataBoxMarker.on('drag', (e: L.LeafletEvent) => {
           const pos = (e.target as L.Marker).getLatLng();
           leaderLine?.setLatLngs([marker.getLatLng(), pos]);
@@ -861,6 +865,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
         dataBoxMarker.on('dragend', (e: L.LeafletEvent) => {
           const pos = (e.target as L.Marker).getLatLng();
           leaderLine?.setLatLngs([marker.getLatLng(), pos]);
+          leaderLine?.setStyle({ opacity: 0 });
           this.wpDataBoxPositions.set(wpKey, pos);
           if (!this.readOnly() && this.hasActivePlan()) {
             const rot = this.wpDataBoxRotations.get(wpKey) ?? wp.dataBoxRotation ?? 0;
@@ -951,14 +956,12 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
         const defaultRotation = this.getDoghouseDefaultRotation(p1, p2);
         const rotationDeg = this.doghouseRotations.get(legKey) ?? p1.doghouseRotation ?? defaultRotation;
 
-        // Leader line style
-        const dashArray = this.getDashArray(cfg.doghouseConnectorStyle);
-
+        // Leader line: fixed dashed, 1px, black; visible only while dragging
         const leaderLine = L.polyline([anchorLatLng, markerPos], {
-          color: cfg.doghouseConnectorColor,
-          weight: cfg.doghouseConnectorLineWidth,
-          dashArray,
-          opacity: 0.85,
+          color: '#000000',
+          weight: 1,
+          dashArray: '4, 4',
+          opacity: 0,
           interactive: false,
         });
         this.doghouseLayerGroup.addLayer(leaderLine);
@@ -1029,6 +1032,10 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
           zIndexOffset: 400,
         });
 
+        marker.on('dragstart', () => {
+          leaderLine.setStyle({ opacity: 0.85 });
+        });
+
         marker.on('drag', (e: L.LeafletEvent) => {
           const pos = (e.target as L.Marker).getLatLng();
           leaderLine.setLatLngs([anchorLatLng, pos]);
@@ -1037,6 +1044,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
         marker.on('dragend', (e: L.LeafletEvent) => {
           const pos = (e.target as L.Marker).getLatLng();
           leaderLine.setLatLngs([anchorLatLng, pos]);
+          leaderLine.setStyle({ opacity: 0 });
           this.doghousePositions.set(legKey, pos);
           if (!this.readOnly() && this.hasActivePlan()) {
             const rot = this.doghouseRotations.get(legKey) ?? p1.doghouseRotation ?? 0;
