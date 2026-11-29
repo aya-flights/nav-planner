@@ -770,4 +770,17 @@ describe('App Route Planner Drawer & Tabs', () => {
     expect(svgUrl).toContain('Water Tower (02:00)');
     expect(svgUrl).toContain('<polygon');
   });
+
+  it('should cycle simulator windowView through 3d, 2d, and map', () => {
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance;
+
+    expect((app as any).windowView()).toBe('3d');
+    (app as any).toggleWindowView();
+    expect((app as any).windowView()).toBe('2d');
+    (app as any).toggleWindowView();
+    expect((app as any).windowView()).toBe('map');
+    (app as any).toggleWindowView();
+    expect((app as any).windowView()).toBe('3d');
+  });
 });

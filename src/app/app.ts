@@ -1,9 +1,9 @@
 import { AfterViewInit, Component, ElementRef, HostListener, OnDestroy, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { SlicePipe } from '@angular/common';
 import {
-  Cartesian2, Cartesian3, Cartographic, Color, Entity, HeightReference, ImageryLayer, Ion, JulianDate, LabelStyle,
+  Cartesian2, Cartesian3, Cartographic, Cesium3DTileset, Color, Entity, HeightReference, ImageryLayer, Ion, JulianDate, LabelStyle,
   Math as CMath, OpenStreetMapImageryProvider, PerspectiveFrustum, ScreenSpaceEventHandler,
-  ScreenSpaceEventType, Terrain, VerticalOrigin, Viewer, createGooglePhotorealistic3DTileset, createOsmBuildingsAsync, sampleTerrainMostDetailed,
+  ScreenSpaceEventType, Terrain, UrlTemplateImageryProvider, VerticalOrigin, Viewer, createGooglePhotorealistic3DTileset, createOsmBuildingsAsync, sampleTerrainMostDetailed,
 } from 'cesium';
 import { egm96ToEllipsoid, ellipsoidToEgm96 } from 'egm96-universal';
 import { environment } from '../environments/environment';
@@ -321,18 +321,40 @@ export class App implements AfterViewInit, OnDestroy {
   private look = { yaw: 0, pitch: 0, dragging: false };
   protected readonly lookOffset = signal(false);
   protected readonly view = signal<View>('front');
-  protected readonly windowView = signal<'terrain' | 'map'>('terrain');
+  protected readonly windowView = signal<'3d' | '2d' | 'map'>('3d');
 
   private prevViewBeforeMap: View = 'front';
+  private google3dTileset?: Cesium3DTileset;
+  private google2dLayer?: ImageryLayer;
 
   protected toggleWindowView() {
-    if (this.windowView() === 'terrain') {
+    const cur = this.windowView();
+    if (cur === '3d') {
+      this.windowView.set('2d');
+      this.applySimulatorMapMode();
+    } else if (cur === '2d') {
       this.prevViewBeforeMap = this.view();
       this.windowView.set('map');
       this.view.set('low');
     } else {
-      this.windowView.set('terrain');
+      this.windowView.set('3d');
       this.view.set(this.prevViewBeforeMap || 'front');
+      this.applySimulatorMapMode();
+    }
+  }
+
+  private applySimulatorMapMode() {
+    const v = this.viewer;
+    if (!v) return;
+    const is2d = this.windowView() === '2d';
+    if (this.google3dTileset) {
+      this.google3dTileset.show = !is2d;
+      v.scene.globe.show = is2d;
+    } else {
+      v.scene.globe.show = true;
+    }
+    if (this.google2dLayer) {
+      this.google2dLayer.show = is2d;
     }
   }
 
@@ -358,11 +380,20 @@ export class App implements AfterViewInit, OnDestroy {
       navigationHelpButton: false, animation: false, timeline: false, fullscreenButton: false,
       infoBox: false, selectionIndicator: false,
     }));
+    this.google2dLayer = v.imageryLayers.addImageryProvider(
+      new UrlTemplateImageryProvider({
+        url: 'https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',
+        maximumLevel: 20,
+      })
+    );
+    this.google2dLayer.show = this.windowView() === '2d';
+
     if (this.hasToken) {
       createGooglePhotorealistic3DTileset()
         .then((tileset) => {
+          this.google3dTileset = tileset;
           v.scene.primitives.add(tileset);
-          v.scene.globe.show = false;
+          this.applySimulatorMapMode();
         })
         .catch(() => {
           createOsmBuildingsAsync().then((b) => v.scene.primitives.add(b)).catch(() => {});

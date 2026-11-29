@@ -816,7 +816,9 @@
       <input type="range" min="0" [max]="duration()" step="1" [value]="simT()" (input)="seek(+$any($event.target).value)" aria-label="Flight time" />
       <span class="time">{{ fmt(simT()) }} / {{ fmt(duration()) }}</span>
       <span class="views">
-        <button type="button" [class.on]="windowView() === 'map'" (click)="toggleWindowView()" title="Toggle Leaflet moving map">{{ windowView() === 'map' ? '🏔 3D Terrain' : '🗺 Map View' }}</button>
+        <button type="button" [class.on]="windowView() !== '3d'" (click)="toggleWindowView()" title="Cycle view: 3D (Google Photorealistic 3D) → 2D (Google Maps 2D) → Map View">
+          {{ windowView() === '3d' ? '3D' : (windowView() === '2d' ? '2D' : 'Map View') }}
+        </button>
         <button type="button" [class.on]="view() === 'left'" (click)="setView('left')">◀ Left</button>
         <button type="button" [class.on]="view() === 'front'" (click)="setView('front')">Cockpit</button>
         <button type="button" [class.on]="view() === 'low'" (click)="setView('low')">Low</button>
