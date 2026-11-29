@@ -48,9 +48,16 @@ describe('App Route Planner Drawer & Tabs', () => {
     expect(plansGroupTitles).not.toContain('Current Plan');
     expect(plansGroupTitles).not.toContain('User Plans');
 
-    // Switch to Route tab
+    // Switch to Route tab without active plan: displays no-plan state, not wp-list
     (app as any).activeTab.set('route');
     fixture.detectChanges();
+    expect(el.querySelector('.no-plan-route-state')).toBeTruthy();
+    expect(el.querySelector('.wp-list')).toBeNull();
+
+    // With active plan, displays wp-list
+    (app as any).currentLocalPlanName.set('Plan 1');
+    fixture.detectChanges();
+    expect(el.querySelector('.no-plan-route-state')).toBeNull();
     expect(el.querySelector('.wp-list')).toBeTruthy();
 
     // Switch to Layers tab
@@ -228,6 +235,19 @@ describe('App Route Planner Drawer & Tabs', () => {
   });
 
   it('should enforce read-only review mode and unlock upon forking', () => {
+    (app as any).activePlan.set({
+      id: 'shared-1',
+      name: 'Shared Route',
+      ownerUid: 'other',
+      authorName: 'Other',
+      isPublic: true,
+      createdAt: '',
+      updatedAt: '',
+      waypoints: [
+        { name: 'LLHZ', lat: 32.18, lon: 34.83, altFt: 800 },
+        { name: 'LLHA', lat: 32.81, lon: 35.04, altFt: 1000 },
+      ],
+    });
     (app as any).waypoints.set([
       { name: 'LLHZ', lat: 32.18, lon: 34.83, altFt: 800 },
       { name: 'LLHA', lat: 32.81, lon: 35.04, altFt: 1000 },
@@ -259,10 +279,12 @@ describe('App Route Planner Drawer & Tabs', () => {
 
     expect((app as any).readOnly()).toBe(false);
     expect(el.querySelector('.read-only-banner')).toBeNull();
-    expect(firstWpName?.disabled).toBe(false);
+    const editableWpName = el.querySelector('.wp-item input.name') as HTMLInputElement | null;
+    expect(editableWpName?.disabled).toBe(false);
   });
 
   it('should not contain airport dropdown or Default button in Route tab', () => {
+    (app as any).currentLocalPlanName.set('Plan 1');
     (app as any).activeTab.set('route');
     fixture.detectChanges();
 
@@ -447,7 +469,7 @@ describe('App Route Planner Drawer & Tabs', () => {
     expect(deleteSpy).toHaveBeenCalledWith('plan-to-remove');
     expect((app as any).activePlan()).toBeNull();
     expect((app as any).waypoints().length).toBe(0);
-    expect((app as any).currentLocalPlanName()).toBe('Plan 1');
+    expect((app as any).currentLocalPlanName()).toBeNull();
   });
 
   it('should populate codes and default name when a template is selected and create route', () => {
@@ -498,5 +520,44 @@ describe('App Route Planner Drawer & Tabs', () => {
     expect((app as any).readOnly()).toBe(true);
     expect((app as any).activeTab()).toBe('route');
     expect((app as any).waypoints().length).toBe(2);
+  });
+
+  it('should have no active plan on first visit and block adding waypoints or editing', () => {
+    localStorage.clear();
+    const el: HTMLElement = fixture.nativeElement;
+
+    (app as any).auth.currentUser.set({ uid: 'user123', displayName: 'Captain Aya', email: 'aya@example.com' });
+    (app as any).currentLocalPlanName.set(null);
+    (app as any).activePlan.set(null);
+    (app as any).waypoints.set([]);
+    fixture.detectChanges();
+
+    expect((app as any).hasActivePlan()).toBe(false);
+
+    // In Plans tab: shows no-active-plan-state
+    expect(el.querySelector('.no-active-plan-state')).toBeTruthy();
+    expect(el.querySelector('.no-active-plan-title')?.textContent).toContain('No Active Plan');
+
+    // In Route tab: shows no-plan-route-state and no wp-list
+    (app as any).activeTab.set('route');
+    fixture.detectChanges();
+    expect(el.querySelector('.no-plan-route-state')).toBeTruthy();
+    expect(el.querySelector('.wp-list')).toBeNull();
+
+    // Trying to add waypoint via onWaypointAdded should be ignored
+    (app as any).onWaypointAdded({ name: 'Test WP', lat: 32.1, lon: 34.8, altFt: 1000 });
+    expect((app as any).waypoints().length).toBe(0);
+
+    // Creating a plan activates it
+    (app as any).onTemplateSelected('LLHZ to LLMG');
+    (app as any).createPlanFromCodes();
+
+    expect((app as any).hasActivePlan()).toBe(true);
+    expect((app as any).currentLocalPlanName()).toBe('LLHZ to LLMG');
+    expect((app as any).waypoints().length).toBeGreaterThan(0);
+
+    fixture.detectChanges();
+    expect(el.querySelector('.wp-list')).toBeTruthy();
+    expect(el.querySelector('.no-plan-route-state')).toBeNull();
   });
 });

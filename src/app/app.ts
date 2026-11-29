@@ -29,7 +29,7 @@ import {
 } from './flight';
 import {
   AIRPORTS, CLIMB_RANGE, CRUISE_RANGE, WIND_KT_RANGE, MAG_VAR_RANGE, Waypoint,
-  loadRoute, loadSpeeds, loadWind, loadMagVar, setMagVar, parseRouteFile, resolveCodeToWaypoint, saveRoute, setSpeed, setWind,
+  loadPlanName, loadRoute, loadSpeeds, loadWind, loadMagVar, savePlanName, setMagVar, parseRouteFile, resolveCodeToWaypoint, saveRoute, setSpeed, setWind,
 } from './route';
 
 const FT = 3.28084;
@@ -113,7 +113,8 @@ export class App implements AfterViewInit, OnDestroy {
   // Plan & Auth state
   protected readonly readOnly = signal<boolean>(false);
   protected readonly activePlan = signal<NavigationPlan | null>(null);
-  protected readonly currentLocalPlanName = signal<string>('Plan 1');
+  protected readonly currentLocalPlanName = signal<string | null>(loadPlanName());
+  protected readonly hasActivePlan = computed(() => !!this.activePlan() || !!this.currentLocalPlanName());
   protected readonly userPlans = signal<NavigationPlan[]>([]);
   protected readonly loadingPlans = signal<boolean>(false);
   protected readonly savingPlan = signal<boolean>(false);
@@ -140,7 +141,7 @@ export class App implements AfterViewInit, OnDestroy {
 
   private takePlanSnapshot(): string {
     return JSON.stringify({
-      name: this.currentLocalPlanName(),
+      name: this.currentLocalPlanName() || '',
       waypoints: (this.waypoints() || []).map((w) => ({
         name: w.name,
         lat: Number(w.lat?.toFixed(5)),
@@ -157,6 +158,7 @@ export class App implements AfterViewInit, OnDestroy {
   }
 
   protected isCurrentPlanDirty(): boolean {
+    if (!this.hasActivePlan()) return false;
     if (!this.planSnapshot) return false;
     return this.takePlanSnapshot() !== this.planSnapshot;
   }
@@ -327,6 +329,7 @@ export class App implements AfterViewInit, OnDestroy {
     const h = new ScreenSpaceEventHandler(v.scene.canvas);
     h.setInputAction((e: ScreenSpaceEventHandler.PositionedEvent) => this.onClick(e.position), ScreenSpaceEventType.LEFT_CLICK);
     h.setInputAction(() => {
+      if (!this.hasActivePlan() || this.readOnly()) return;
       if (this.mode() === 'plan' && this.waypoints().length) {
         this.update(this.waypoints().slice(0, -1));
         this.notify('Removed last waypoint', 'info');
@@ -371,8 +374,13 @@ export class App implements AfterViewInit, OnDestroy {
     this.viewer?.destroy();
   }
 
+  protected onWaypointAdded(wp: Waypoint) {
+    if (!this.hasActivePlan() || this.readOnly()) return;
+    this.update([...this.waypoints(), wp]);
+  }
+
   protected onPlannerWpMoved(evt: { index: number; lat: number; lon: number }) {
-    if (this.readOnly()) return;
+    if (this.readOnly() || !this.hasActivePlan()) return;
     const wps = [...this.waypoints()];
     if (!wps[evt.index]) return;
     this.pushHistory(this.waypoints());
@@ -381,7 +389,7 @@ export class App implements AfterViewInit, OnDestroy {
   }
 
   protected onDoghouseChanged(evt: { legIndex: number; lat: number; lon: number; rotation: number }) {
-    if (this.readOnly()) return;
+    if (this.readOnly() || !this.hasActivePlan()) return;
     const wps = [...this.waypoints()];
     if (!wps[evt.legIndex]) return;
     this.pushHistory(this.waypoints());
@@ -394,7 +402,7 @@ export class App implements AfterViewInit, OnDestroy {
   }
 
   protected onWpDataBoxChanged(evt: { wpIndex: number; lat: number; lon: number; rotation: number }) {
-    if (this.readOnly()) return;
+    if (this.readOnly() || !this.hasActivePlan()) return;
     const wps = [...this.waypoints()];
     if (!wps[evt.wpIndex]) return;
     this.pushHistory(this.waypoints());
@@ -421,7 +429,7 @@ export class App implements AfterViewInit, OnDestroy {
       this.look.dragging = true;
       return;
     }
-    if (this.readOnly()) return;
+    if (this.readOnly() || !this.hasActivePlan()) return;
     const picked = this.viewer.scene.pick(pos);
     const idx = picked?.id ? this.wpEntities.indexOf(picked.id) : -1;
     if (idx >= 0) {
@@ -467,7 +475,7 @@ export class App implements AfterViewInit, OnDestroy {
   }
 
   private onClick(pos: Cartesian2) {
-    if (this.readOnly() || this.mode() !== 'plan' || !this.mapClickAdd() || performance.now() - this.lastWpInteractMs < 150) return;
+    if (this.readOnly() || !this.hasActivePlan() || this.mode() !== 'plan' || !this.mapClickAdd() || performance.now() - this.lastWpInteractMs < 150) return;
     const picked = this.viewer.scene.pick(pos);
     if (picked?.id && this.wpEntities.includes(picked.id)) return;
     const pt = this.pickGround(pos);
@@ -599,7 +607,7 @@ export class App implements AfterViewInit, OnDestroy {
   }
 
   protected undo() {
-    if (this.readOnly()) return;
+    if (this.readOnly() || !this.hasActivePlan()) return;
     const h = this.history();
     if (!h.length) return;
     const prev = h[h.length - 1];
@@ -609,12 +617,12 @@ export class App implements AfterViewInit, OnDestroy {
   }
 
   protected requestClear() {
-    if (this.readOnly() || !this.waypoints().length) return;
+    if (this.readOnly() || !this.hasActivePlan() || !this.waypoints().length) return;
     this.clearDialog()?.nativeElement.showModal();
   }
 
   protected onClearDialogClose() {
-    if (this.readOnly()) return;
+    if (this.readOnly() || !this.hasActivePlan()) return;
     const dlg = this.clearDialog()?.nativeElement;
     if (!dlg) return;
     const confirmed = dlg.returnValue === 'confirm';
@@ -626,7 +634,7 @@ export class App implements AfterViewInit, OnDestroy {
   }
 
   protected edit(i: number, key: 'name' | 'altFt', value: string) {
-    if (this.readOnly()) return;
+    if (this.readOnly() || !this.hasActivePlan()) return;
     const wps = [...this.waypoints()];
     if (key === 'altFt') {
       const n = Number(value);
@@ -637,30 +645,30 @@ export class App implements AfterViewInit, OnDestroy {
   }
 
   protected editSpeed(key: keyof Speeds, input: HTMLInputElement) {
-    if (this.readOnly()) return;
+    if (this.readOnly() || !this.hasActivePlan()) return;
     this.speeds.set(setSpeed(this.speeds(), key, input.value));
     input.value = String(this.speeds()[key]); // show the clamped value
   }
 
   protected editWind(key: keyof Wind, input: HTMLInputElement) {
-    if (this.readOnly()) return;
+    if (this.readOnly() || !this.hasActivePlan()) return;
     this.wind.set(setWind(this.wind(), key, input.value));
     input.value = String(this.wind()[key]);
   }
 
   protected editMagVar(input: HTMLInputElement) {
-    if (this.readOnly()) return;
+    if (this.readOnly() || !this.hasActivePlan()) return;
     this.magVar.set(setMagVar(input.value, this.magVar()));
     input.value = String(this.magVar());
   }
 
   protected remove(i: number) {
-    if (this.readOnly()) return;
+    if (this.readOnly() || !this.hasActivePlan()) return;
     this.update(this.waypoints().filter((_, j) => j !== i));
   }
 
   protected move(i: number, d: number) {
-    if (this.readOnly()) return;
+    if (this.readOnly() || !this.hasActivePlan()) return;
     const wps = [...this.waypoints()], j = i + d;
     if (j < 0 || j >= wps.length) return;
     [wps[i], wps[j]] = [wps[j], wps[i]];
@@ -668,7 +676,7 @@ export class App implements AfterViewInit, OnDestroy {
   }
 
   protected insertBetween(i: number) {
-    if (this.readOnly()) return;
+    if (this.readOnly() || !this.hasActivePlan()) return;
     const wps = [...this.waypoints()], a = wps[i], b = wps[i + 1];
     if (!a || !b) return;
     const mid: Waypoint = {
@@ -693,7 +701,7 @@ export class App implements AfterViewInit, OnDestroy {
   }
 
   protected async importRoute(input: HTMLInputElement) {
-    if (this.readOnly()) return;
+    if (this.readOnly() || !this.hasActivePlan()) return;
     const file = input.files?.[0];
     input.value = '';
     if (!file) return;
@@ -767,6 +775,7 @@ export class App implements AfterViewInit, OnDestroy {
   protected applyPlan(plan: NavigationPlan, forceReadOnly = false) {
     this.activePlan.set(plan);
     this.currentLocalPlanName.set(plan.name);
+    savePlanName(plan.name);
     const currentUid = this.auth.uid();
     const isOwner = !forceReadOnly && !!currentUid && plan.ownerUid === currentUid;
     this.readOnly.set(!isOwner);
@@ -805,7 +814,9 @@ export class App implements AfterViewInit, OnDestroy {
     const cur = this.activePlan();
     this.readOnly.set(false);
     this.activePlan.set(null);
-    this.currentLocalPlanName.set(cur ? `${cur.name} (Copy)` : 'Local Route');
+    const copyName = cur ? `${cur.name} (Copy)` : 'Local Route';
+    this.currentLocalPlanName.set(copyName);
+    savePlanName(copyName);
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
       url.searchParams.delete('plan');
@@ -879,6 +890,7 @@ export class App implements AfterViewInit, OnDestroy {
     }
 
     this.currentLocalPlanName.set(name);
+    savePlanName(name);
     this.planNameInput.set(name);
     this.activePlan.set(null);
     this.readOnly.set(false);
@@ -943,6 +955,7 @@ export class App implements AfterViewInit, OnDestroy {
         const updated = await this.planService.getPlan(current.id);
         if (updated) this.activePlan.set(updated);
         this.currentLocalPlanName.set(name);
+        savePlanName(name);
         this.planSnapshot = this.takePlanSnapshot();
         this.notify(`Plan "${name}" updated successfully`);
       } else {
@@ -960,6 +973,7 @@ export class App implements AfterViewInit, OnDestroy {
         const created = await this.planService.getPlan(newId);
         if (created) this.activePlan.set(created);
         this.currentLocalPlanName.set(name);
+        savePlanName(name);
         this.readOnly.set(false);
         this.planSnapshot = this.takePlanSnapshot();
         if (typeof window !== 'undefined') {
@@ -1022,7 +1036,7 @@ export class App implements AfterViewInit, OnDestroy {
       try {
         this.savingPlan.set(true);
         await this.planService.updatePlan(planId, {
-          name: this.currentLocalPlanName(),
+          name: this.currentLocalPlanName() || 'Untitled Plan',
           speeds: this.speeds(),
           wind: this.wind(),
           waypoints: this.waypoints(),
@@ -1057,8 +1071,9 @@ export class App implements AfterViewInit, OnDestroy {
 
   protected clearCurrentPlanFromScreen() {
     this.activePlan.set(null);
-    this.currentLocalPlanName.set('Plan 1');
-    this.planNameInput.set('Plan 1');
+    this.currentLocalPlanName.set(null);
+    this.planNameInput.set('');
+    savePlanName(null);
     this.readOnly.set(false);
     this.update([]);
     this.planSnapshot = this.takePlanSnapshot();
@@ -1078,7 +1093,7 @@ export class App implements AfterViewInit, OnDestroy {
       return;
     }
     const cur = this.activePlan();
-    const name = cur?.name || this.currentLocalPlanName();
+    const name = cur?.name || this.currentLocalPlanName() || 'Current Plan';
     const isSaved = !!cur?.id;
 
     if (this.waypoints().length === 0 && !isSaved) {

@@ -1,4 +1,5 @@
 export type DashStyle = 'solid' | 'dashed' | 'dotted';
+export type TextWeight = 'normal' | 'semibold' | 'bold';
 
 export interface PlannerSettings {
   // General
@@ -14,6 +15,7 @@ export interface PlannerSettings {
   doghouseFrameStyle: DashStyle;   // default: 'solid'
   doghouseFrameWidth: number;      // default: 1.6 (px)
   doghouseTextSize: number;        // default: 11 (px)
+  doghouseFontWeight: TextWeight;  // default: 'normal'
   doghouseOpacity: number;         // default: 100 (percentage 0 to 100)
 
   // Leg connector (Doghouse leader line)
@@ -25,6 +27,7 @@ export interface PlannerSettings {
   waypointCircleRadius: number;    // default: 30 (px)
   waypointFrameColor: string;      // default: '#3b82f6'
   waypointTextSize: number;        // default: 12 (px)
+  waypointFontWeight: TextWeight;  // default: 'normal'
   waypointOpacity: number;         // default: 92 (percentage 0 to 100)
 }
 
@@ -37,6 +40,7 @@ export const DEFAULT_PLANNER_SETTINGS: PlannerSettings = {
   doghouseFrameStyle: 'solid',
   doghouseFrameWidth: 1.6,
   doghouseTextSize: 11,
+  doghouseFontWeight: 'normal',
   doghouseOpacity: 100,
   doghouseConnectorColor: '#475569',
   doghouseConnectorStyle: 'dashed',
@@ -44,6 +48,7 @@ export const DEFAULT_PLANNER_SETTINGS: PlannerSettings = {
   waypointCircleRadius: 30,
   waypointFrameColor: '#3b82f6',
   waypointTextSize: 12,
+  waypointFontWeight: 'normal',
   waypointOpacity: 92,
 };
 

@@ -33,6 +33,23 @@ export const DEFAULT_ROUTE: Waypoint[] = [
   AIRPORTS[1],
 ];
 
+/**
+ * Determines whether a waypoint represents an airport or airfield.
+ */
+export function isAirportWaypoint(wp: Waypoint): boolean {
+  if (wp.runways && wp.runways.length > 0) return true;
+  const nameTrimmed = (wp.name || '').trim().toUpperCase();
+  if (/^LL[A-Z0-9]{2}(\s|$)/.test(nameTrimmed)) return true;
+  return AIRPORTS.some((a) => {
+    const icao = a.name.split(' ')[0].toUpperCase();
+    return (
+      nameTrimmed === icao ||
+      nameTrimmed === a.name.toUpperCase() ||
+      nameTrimmed.startsWith(icao + ' ')
+    );
+  });
+}
+
 const KEY = 'c172-route';
 
 /** Validates untrusted JSON (file import / localStorage) into waypoints. */
@@ -158,6 +175,28 @@ export function resolveCodeToWaypoint(rawCode: string): Waypoint | null {
 }
 
 export const saveRoute = (wps: Waypoint[]) => localStorage.setItem(KEY, JSON.stringify(wps));
+
+const PLAN_NAME_KEY = 'c172-plan-name';
+
+export function loadPlanName(): string | null {
+  try {
+    const s = localStorage.getItem(KEY);
+    if (!s || s === '[]') return null;
+    return localStorage.getItem(PLAN_NAME_KEY) || null;
+  } catch {
+    return null;
+  }
+}
+
+export function savePlanName(name: string | null): void {
+  try {
+    if (name) {
+      localStorage.setItem(PLAN_NAME_KEY, name);
+    } else {
+      localStorage.removeItem(PLAN_NAME_KEY);
+    }
+  } catch {}
+}
 
 const SPEEDS_KEY = 'c172-speeds';
 // Sensible C172 limits: cruise between slow flight and max cruise, climb between Vx-ish and cruise-climb.

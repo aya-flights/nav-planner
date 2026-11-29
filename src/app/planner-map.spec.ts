@@ -149,7 +149,7 @@ describe('PlannerMap', () => {
     expect(html).toContain('transform: rotate(15deg);');
   });
 
-  it('should render draggable waypoint databoxes with ETE, dashed leader lines, and rotation handles', () => {
+  it('should render draggable waypoint databoxes with ETE, dashed leader lines, and rotation handles for non-airports', () => {
     const waypoints = [
       { name: 'LLHZ', lat: 32.18, lon: 34.83, altFt: 800 },
       { name: 'HADRA', lat: 32.44, lon: 34.91, altFt: 2000 },
@@ -166,9 +166,9 @@ describe('PlannerMap', () => {
     const markers = layers.filter(l => l instanceof L.Marker) as L.Marker[];
     const lines = layers.filter(l => l instanceof L.Polyline) as L.Polyline[];
 
-    // 3 waypoints = 3 databox markers and 3 leader lines
-    expect(markers.length).toBe(3);
-    expect(lines.length).toBe(3);
+    // LLHZ and LLHA are airports, so only HADRA gets a databox marker and leader line
+    expect(markers.length).toBe(1);
+    expect(lines.length).toBe(1);
 
     // Leader lines have dashed styling
     expect(lines[0].options.dashArray).toBe('3, 3');
@@ -176,28 +176,20 @@ describe('PlannerMap', () => {
     // All databox markers must be draggable
     expect(markers.every(m => m.options.draggable === true)).toBe(true);
 
-    // Origin waypoint (index 0) has ETE of 00:00, white background, and frame
-    const firstIcon = markers[0].options.icon as L.DivIcon;
-    const firstHtml = firstIcon.options.html as string;
-    expect(firstHtml).toContain('>LLHZ</span>');
-    expect(firstHtml).toContain('>00:00</span>');
-    expect(firstHtml).not.toContain('800 ft');
-    expect(firstHtml).toContain('background: #ffffff;');
-    expect(firstHtml).toContain('border: 1.6px solid');
-    expect(firstHtml).toContain('color: #0f172a;');
-    expect(firstHtml).toContain('color: #000000;');
-    expect(firstHtml).toContain('font-weight: 400;');
-    expect(firstHtml).toContain('flex-direction: column;');
-    expect(firstHtml).toContain('wp-databox-rotate-handle');
-    expect(firstHtml).toContain('title="Drag to rotate"');
-
-    // Downstream waypoint has calculated cumulative ETE
-    const secondIcon = markers[1].options.icon as L.DivIcon;
-    const secondHtml = secondIcon.options.html as string;
-    expect(secondHtml).toContain('>HADRA</span>');
-    expect(secondHtml).toContain('class="wp-databox-ete"');
-    expect(secondHtml).not.toContain('2000 ft');
-    expect(secondHtml).toContain('wp-databox-rotate-handle');
+    // HADRA databox has name, cumulative ETE, white background, bottom-right handle, font-weight: 400
+    const hadraIcon = markers[0].options.icon as L.DivIcon;
+    const hadraHtml = hadraIcon.options.html as string;
+    expect(hadraHtml).toContain('>HADRA</span>');
+    expect(hadraHtml).toContain('class="wp-databox-ete"');
+    expect(hadraHtml).not.toContain('2000 ft');
+    expect(hadraHtml).toContain('background: #ffffff;');
+    expect(hadraHtml).toContain('border: 1.6px solid');
+    expect(hadraHtml).toContain('color: #0f172a;');
+    expect(hadraHtml).toContain('color: #000000;');
+    expect(hadraHtml).toContain('font-weight: 400;');
+    expect(hadraHtml).toContain('flex-direction: column;');
+    expect(hadraHtml).toContain('wp-databox-rotate-handle');
+    expect(hadraHtml).toContain('title="Drag to rotate"');
   });
 
   it('should render waypoint circle marker with radius 30px (diameter 60px) by default and respond to settings', () => {
@@ -271,8 +263,6 @@ describe('PlannerMap', () => {
         lat: 32.18,
         lon: 34.83,
         altFt: 800,
-        dataBoxPos: { lat: 32.185, lon: 34.835 },
-        dataBoxRotation: 45,
         doghousePos: { lat: 32.31, lon: 34.89 },
         doghouseRotation: 90,
       },
@@ -281,6 +271,8 @@ describe('PlannerMap', () => {
         lat: 32.44,
         lon: 34.83,
         altFt: 2000,
+        dataBoxPos: { lat: 32.445, lon: 34.835 },
+        dataBoxRotation: 45,
       },
     ];
 
@@ -295,8 +287,9 @@ describe('PlannerMap', () => {
 
     const wpDataBoxLayerGroup = (component as any).wpDataBoxLayerGroup as L.LayerGroup;
     const dbMarkers = wpDataBoxLayerGroup.getLayers().filter(l => l instanceof L.Marker) as L.Marker[];
+    expect(dbMarkers.length).toBe(1);
     const firstDbMarker = dbMarkers[0];
-    expect(firstDbMarker.getLatLng().lat).toBeCloseTo(32.185, 4);
+    expect(firstDbMarker.getLatLng().lat).toBeCloseTo(32.445, 4);
     expect(firstDbMarker.getLatLng().lng).toBeCloseTo(34.835, 4);
     expect((firstDbMarker.options.icon as L.DivIcon).options.html).toContain('rotate(45deg)');
   });
@@ -329,13 +322,15 @@ describe('PlannerMap', () => {
 
     const wpDataBoxLayerGroup = (component as any).wpDataBoxLayerGroup as L.LayerGroup;
     const dbMarkers = wpDataBoxLayerGroup.getLayers().filter(l => l instanceof L.Marker) as L.Marker[];
-    const firstDb = dbMarkers[0];
-    firstDb.setLatLng([32.19, 34.84]);
-    firstDb.fire('dragend');
+    // Only HADRA (index 1) has a databox
+    expect(dbMarkers.length).toBe(1);
+    const hadraDb = dbMarkers[0];
+    hadraDb.setLatLng([32.45, 34.84]);
+    hadraDb.fire('dragend');
 
     expect(emittedDb).toEqual({
-      wpIndex: 0,
-      lat: 32.19,
+      wpIndex: 1,
+      lat: 32.45,
       lon: 34.84,
       rotation: 0,
     });

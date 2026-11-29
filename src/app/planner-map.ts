@@ -3,7 +3,7 @@ import {
   input, output, viewChild
 } from '@angular/core';
 import * as L from 'leaflet';
-import { Waypoint } from './route';
+import { isAirportWaypoint, Waypoint } from './route';
 import { bearing, describeLegs, LegSummary } from './flight';
 import { CvfrReportingPoint, CvfrRoute, ISRAEL_CVFR_POINTS, ISRAEL_CVFR_ROUTES } from './cvfr-points';
 import { DashStyle, DEFAULT_PLANNER_SETTINGS, PlannerSettings } from './planner-settings';
@@ -230,7 +230,9 @@ export interface RouteEditEvent {
       z-index: 1000;
     }
     :host ::ng-deep .wp-databox-rotate-handle {
-      display: inline-block;
+      position: absolute;
+      bottom: -3px;
+      right: -3px;
       width: 9px;
       height: 9px;
       border-radius: 50%;
@@ -239,10 +241,10 @@ export interface RouteEditEvent {
       box-sizing: border-box;
       cursor: grab;
       flex-shrink: 0;
-      margin-left: 2px;
       transition: transform 0.15s ease, background 0.15s ease;
       pointer-events: all;
       box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+      z-index: 10;
     }
     :host ::ng-deep .wp-databox-rotate-handle:hover {
       background: #ea580c;
@@ -262,6 +264,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
   readonly showCvfrRoutes = input(true);
   readonly settings = input<PlannerSettings>(DEFAULT_PLANNER_SETTINGS);
   readonly readOnly = input<boolean>(false);
+  readonly hasActivePlan = input<boolean>(true);
 
   // Active layer selection inputs from parent drawer Layers tab
   readonly activeBaseLayer = input<string>('Google Terrain');
@@ -442,7 +445,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
 
     // Map click to add waypoint
     this.map.on('click', (e: L.LeafletMouseEvent) => {
-      if (this.readOnly() || !this.mapClickAdd()) return;
+      if (this.readOnly() || !this.hasActivePlan() || !this.mapClickAdd()) return;
       const lat = Number(e.latlng.lat.toFixed(5));
       const lon = Number(e.latlng.lng.toFixed(5));
       const current = this.waypoints();
@@ -458,7 +461,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
 
     // Context menu / right click on map to remove last waypoint
     this.map.on('contextmenu', () => {
-      if (this.readOnly()) return;
+      if (this.readOnly() || !this.hasActivePlan()) return;
       const current = this.waypoints();
       if (current.length > 0) {
         this.waypointRemoved.emit(current.length - 1);
@@ -569,7 +572,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
       // Click CVFR point: Add or snap to route
       marker.on('click', (e: L.LeafletMouseEvent) => {
         L.DomEvent.stopPropagation(e);
-        if (this.readOnly()) return;
+        if (this.readOnly() || !this.hasActivePlan()) return;
         const current = this.waypoints();
         // Parse altitude restriction if available
         let altFt = current.at(-1)?.altFt ?? 1500;
@@ -755,10 +758,12 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
         iconAnchor: [radius, radius], // Center of circle
       });
 
+      const canEdit = !this.readOnly() && this.hasActivePlan();
+
       const marker = L.marker([wp.lat, wp.lon], {
         icon,
-        draggable: !this.readOnly(),
-        autoPan: !this.readOnly(),
+        draggable: canEdit,
+        autoPan: canEdit,
         zIndexOffset: 500, // Route waypoints above CVFR icons
       }).addTo(this.map!);
 
@@ -768,127 +773,136 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
         offset: [0, -10],
       });
 
-      // B. Draggable & rotatable Waypoint DataBox with ETE under the name
+      // B. Draggable & rotatable Waypoint DataBox with ETE under the name (enroute waypoints only, not airports)
       const wpKey = `${idx}_${wp.name}`;
-      const defaultPos = this.getWpDataBoxDefaultPos(idx, wps);
-      const dataBoxPos = this.wpDataBoxPositions.get(wpKey) ?? (wp.dataBoxPos ? L.latLng(wp.dataBoxPos.lat, wp.dataBoxPos.lon) : defaultPos);
-      const defaultRotation = this.getWpDataBoxDefaultRotation(idx, wps);
-      const rotationDeg = this.wpDataBoxRotations.get(wpKey) ?? wp.dataBoxRotation ?? defaultRotation;
-      const wpOpacity = (cfg.waypointOpacity > 1 ? cfg.waypointOpacity / 100 : cfg.waypointOpacity).toFixed(2);
-      const textSize = cfg.waypointTextSize || 12;
+      const isAirport = isAirportWaypoint(wp);
+      let dataBoxMarker: L.Marker | null = null;
+      let leaderLine: L.Polyline | null = null;
 
-      // Dashed connector line between waypoint circle and databox
-      const wpLatLng = L.latLng(wp.lat, wp.lon);
-      const leaderLine = L.polyline([wpLatLng, dataBoxPos], {
-        color: cfg.waypointFrameColor,
-        weight: 1.5,
-        dashArray: '3, 3',
-        opacity: 0.85,
-        interactive: false,
-      });
-      this.wpDataBoxLayerGroup.addLayer(leaderLine);
+      if (!isAirport) {
+        const defaultPos = this.getWpDataBoxDefaultPos(idx, wps);
+        const dataBoxPos = this.wpDataBoxPositions.get(wpKey) ?? (wp.dataBoxPos ? L.latLng(wp.dataBoxPos.lat, wp.dataBoxPos.lon) : defaultPos);
+        const defaultRotation = this.getWpDataBoxDefaultRotation(idx, wps);
+        const rotationDeg = this.wpDataBoxRotations.get(wpKey) ?? wp.dataBoxRotation ?? defaultRotation;
+        const wpOpacity = (cfg.waypointOpacity > 1 ? cfg.waypointOpacity / 100 : cfg.waypointOpacity).toFixed(2);
+        const textSize = cfg.waypointTextSize || 12;
+        const wpWeight = cfg.waypointFontWeight === 'bold' ? '700' : (cfg.waypointFontWeight === 'semibold' ? '600' : '400');
 
-      // DataBox container HTML with orange rotation handle
-      const handleHtml = this.readOnly()
-        ? ''
-        : `<span class="wp-databox-rotate-handle" title="Drag to rotate"></span>`;
+        // Dashed connector line between waypoint circle and databox
+        const wpLatLng = L.latLng(wp.lat, wp.lon);
+        leaderLine = L.polyline([wpLatLng, dataBoxPos], {
+          color: cfg.waypointFrameColor,
+          weight: 1.5,
+          dashArray: '3, 3',
+          opacity: 0.85,
+          interactive: false,
+        });
+        this.wpDataBoxLayerGroup.addLayer(leaderLine);
 
-      const dataBoxHtml = `
-        <div class="wp-databox-wrapper">
-          <div class="wp-databox-container" style="transform: rotate(${rotationDeg}deg); opacity: ${wpOpacity};">
-            <div class="wp-databox-card" style="
-              background: #ffffff;
-              border: 1.6px solid ${cfg.waypointFrameColor};
-              border-radius: 4px;
-              padding: 4px 8px;
-              font-size: ${textSize}px;
-              font-family: system-ui, -apple-system, sans-serif;
-              color: #0f172a;
-              box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
-              display: inline-flex;
-              flex-direction: column;
-              align-items: center;
-              justify-content: center;
-              position: relative;
-              white-space: nowrap;
-              user-select: none;
-            ">
-              <span class="wp-databox-name" style="font-weight: 700; color: #0f172a; line-height: 1.2;">${wp.name}</span>
-              <span class="wp-databox-ete" style="color: #000000; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: ${Math.max(9, textSize - 1)}px; font-weight: 400; line-height: 1.2;">${eteFormatted}</span>
-              ${handleHtml}
+        // DataBox container HTML with orange rotation handle on bottom-right corner
+        const handleHtml = canEdit
+          ? `<span class="wp-databox-rotate-handle" title="Drag to rotate"></span>`
+          : '';
+
+        const dataBoxHtml = `
+          <div class="wp-databox-wrapper">
+            <div class="wp-databox-container" style="transform: rotate(${rotationDeg}deg); opacity: ${wpOpacity};">
+              <div class="wp-databox-card" style="
+                background: #ffffff;
+                border: 1.6px solid ${cfg.waypointFrameColor};
+                border-radius: 4px;
+                padding: 4px 8px;
+                font-size: ${textSize}px;
+                font-family: system-ui, -apple-system, sans-serif;
+                color: #0f172a;
+                box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+                display: inline-flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                position: relative;
+                white-space: nowrap;
+                user-select: none;
+              ">
+                <span class="wp-databox-name" style="font-weight: ${wpWeight}; color: #0f172a; line-height: 1.2;">${wp.name}</span>
+                <span class="wp-databox-ete" style="color: #000000; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: ${Math.max(9, textSize - 1)}px; font-weight: ${wpWeight}; line-height: 1.2;">${eteFormatted}</span>
+                ${handleHtml}
+              </div>
             </div>
           </div>
-        </div>
-      `;
+        `;
 
-      const dataBoxIcon = L.divIcon({
-        className: 'wp-databox-icon',
-        html: dataBoxHtml,
-        iconSize: [0, 0],
-        iconAnchor: [0, 0],
-      });
-
-      const dataBoxMarker = L.marker(dataBoxPos, {
-        icon: dataBoxIcon,
-        draggable: !this.readOnly(),
-        autoPan: !this.readOnly(),
-        zIndexOffset: 600, // DataBox above markers
-      });
-
-      dataBoxMarker.on('drag', (e: L.LeafletEvent) => {
-        const pos = (e.target as L.Marker).getLatLng();
-        leaderLine.setLatLngs([marker.getLatLng(), pos]);
-      });
-
-      dataBoxMarker.on('dragend', (e: L.LeafletEvent) => {
-        const pos = (e.target as L.Marker).getLatLng();
-        leaderLine.setLatLngs([marker.getLatLng(), pos]);
-        this.wpDataBoxPositions.set(wpKey, pos);
-        const rot = this.wpDataBoxRotations.get(wpKey) ?? wp.dataBoxRotation ?? 0;
-        this.wpDataBoxChanged.emit({
-          wpIndex: idx,
-          lat: Number(pos.lat.toFixed(6)),
-          lon: Number(pos.lng.toFixed(6)),
-          rotation: rot,
+        const dataBoxIcon = L.divIcon({
+          className: 'wp-databox-icon',
+          html: dataBoxHtml,
+          iconSize: [0, 0],
+          iconAnchor: [0, 0],
         });
-      });
 
-      dataBoxMarker.bindTooltip(`
-        <div class="cvfr-tooltip">
-          <div class="tt-title">Waypoint ${idx + 1}: ${wp.name}</div>
-          <div style="font-size: 11px; color: #cbd5e1; margin-top: 3px;">
-            <strong>ETE:</strong> ${eteFormatted}<br/>
-            <strong>Altitude:</strong> ${Math.round(wp.altFt)} ft MSL
+        dataBoxMarker = L.marker(dataBoxPos, {
+          icon: dataBoxIcon,
+          draggable: canEdit,
+          autoPan: canEdit,
+          zIndexOffset: 600, // DataBox above markers
+        });
+
+        dataBoxMarker.on('drag', (e: L.LeafletEvent) => {
+          const pos = (e.target as L.Marker).getLatLng();
+          leaderLine?.setLatLngs([marker.getLatLng(), pos]);
+        });
+
+        dataBoxMarker.on('dragend', (e: L.LeafletEvent) => {
+          const pos = (e.target as L.Marker).getLatLng();
+          leaderLine?.setLatLngs([marker.getLatLng(), pos]);
+          this.wpDataBoxPositions.set(wpKey, pos);
+          const rot = this.wpDataBoxRotations.get(wpKey) ?? wp.dataBoxRotation ?? 0;
+          this.wpDataBoxChanged.emit({
+            wpIndex: idx,
+            lat: Number(pos.lat.toFixed(6)),
+            lon: Number(pos.lng.toFixed(6)),
+            rotation: rot,
+          });
+        });
+
+        dataBoxMarker.bindTooltip(`
+          <div class="cvfr-tooltip">
+            <div class="tt-title">Waypoint ${idx + 1}: ${wp.name}</div>
+            <div style="font-size: 11px; color: #cbd5e1; margin-top: 3px;">
+              <strong>ETE:</strong> ${eteFormatted}<br/>
+              <strong>Altitude:</strong> ${Math.round(wp.altFt)} ft MSL
+            </div>
+            <div style="font-size: 10px; color: #94a3b8; margin-top: 3px;">Drag box to reposition &bull; Drag orange dot to rotate</div>
           </div>
-          <div style="font-size: 10px; color: #94a3b8; margin-top: 3px;">Drag box to reposition &bull; Drag orange dot to rotate</div>
-        </div>
-      `, {
-        direction: 'top',
-        offset: [0, -16],
-      });
+        `, {
+          direction: 'top',
+          offset: [0, -16],
+        });
 
-      this.wpDataBoxLayerGroup.addLayer(dataBoxMarker);
-      if (!this.readOnly()) {
-        this.attachWpDataBoxRotateHandle(dataBoxMarker, wpKey, idx);
+        this.wpDataBoxLayerGroup.addLayer(dataBoxMarker);
+        if (canEdit) {
+          this.attachWpDataBoxRotateHandle(dataBoxMarker, wpKey, idx);
+        }
+
+        this.wpDataBoxEntries.push({
+          wpKey,
+          wp,
+          marker: dataBoxMarker,
+          leaderLine,
+        });
       }
-
-      this.wpDataBoxEntries.push({
-        wpKey,
-        wp,
-        marker: dataBoxMarker,
-        leaderLine,
-      });
 
       // Drag event for waypoint circle marker
       marker.on('drag', (e: L.LeafletEvent) => {
         const pos = (e.target as L.Marker).getLatLng();
-        if (!this.wpDataBoxPositions.has(wpKey) && this.map) {
-          const currentWps = this.waypoints();
-          const newDbPos = this.getWpDataBoxDefaultPos(idx, currentWps, pos);
-          dataBoxMarker.setLatLng(newDbPos);
-          leaderLine.setLatLngs([pos, newDbPos]);
-        } else {
-          leaderLine.setLatLngs([pos, dataBoxMarker.getLatLng()]);
+        if (dataBoxMarker && leaderLine) {
+          if (!this.wpDataBoxPositions.has(wpKey) && this.map) {
+            const currentWps = this.waypoints();
+            const newDbPos = this.getWpDataBoxDefaultPos(idx, currentWps, pos);
+            dataBoxMarker.setLatLng(newDbPos);
+            leaderLine.setLatLngs([pos, newDbPos]);
+          } else {
+            leaderLine.setLatLngs([pos, dataBoxMarker.getLatLng()]);
+          }
         }
       });
 
@@ -939,12 +953,15 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
         });
         this.doghouseLayerGroup.addLayer(leaderLine);
 
-        // Doghouse font size calculations
+        const canEdit = !this.readOnly() && this.hasActivePlan();
+
+        // Doghouse font size and weight calculations
         const baseFs = cfg.doghouseTextSize; // default 11
         const hdgFs = baseFs;
         const altFs = Math.max(8, baseFs - 0.5);
         const distFs = Math.max(8, baseFs - 1);
         const eteFs = Math.max(8, baseFs - 1);
+        const doghouseWeight = cfg.doghouseFontWeight === 'bold' ? '700' : (cfg.doghouseFontWeight === 'semibold' ? '600' : '400');
 
         // Frame stroke dasharray
         const frameStrokeDash = cfg.doghouseFrameStyle === 'dashed' ? 'stroke-dasharray="4, 3"' : (cfg.doghouseFrameStyle === 'dotted' ? 'stroke-dasharray="2, 2"' : '');
@@ -960,30 +977,30 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
 
               <!-- Peaked attic header (Heading without leading zero) -->
               <path d="M 26,2 L 50,18 L 2,18 Z" fill="${cfg.doghouseFrameColor}"/>
-              <text x="26" y="14.5" text-anchor="middle" fill="#ffffff" font-size="${hdgFs}" font-weight="800"
+              <text x="26" y="14.5" text-anchor="middle" fill="#ffffff" font-size="${hdgFs}" font-weight="${doghouseWeight}"
                     font-family="system-ui, -apple-system, sans-serif">${hdgNumber}</text>
 
               <!-- Row 1: Altitude rectangle (no ALT label) -->
               <line x1="2" y1="18" x2="50" y2="18" stroke="${cfg.doghouseFrameColor}" stroke-width="1.2" ${frameStrokeDash}/>
-              <text x="26" y="31" text-anchor="middle" fill="#047857" font-size="${altFs}" font-weight="800"
+              <text x="26" y="31" text-anchor="middle" fill="#047857" font-size="${altFs}" font-weight="${doghouseWeight}"
                     font-family="system-ui, -apple-system, sans-serif">${Math.round(legAlt).toLocaleString()}'</text>
 
               <!-- Row 2: Distance rectangle (no DIST label) -->
               <line x1="2" y1="36" x2="50" y2="36" stroke="#e2e8f0" stroke-width="1"/>
-              <text x="26" y="49" text-anchor="middle" fill="#0f172a" font-size="${distFs}" font-weight="800"
+              <text x="26" y="49" text-anchor="middle" fill="#0f172a" font-size="${distFs}" font-weight="${doghouseWeight}"
                     font-family="system-ui, -apple-system, sans-serif">${leg.distanceNm.toFixed(1)} NM</text>
 
               <!-- Row 3: ETE rectangle (no ETE label) -->
               <line x1="2" y1="54" x2="50" y2="54" stroke="#e2e8f0" stroke-width="1"/>
-              <text x="26" y="67" text-anchor="middle" fill="#b45309" font-size="${eteFs}" font-weight="800"
+              <text x="26" y="67" text-anchor="middle" fill="#b45309" font-size="${eteFs}" font-weight="${doghouseWeight}"
                     font-family="system-ui, -apple-system, sans-serif">${eteFormatted}</text>
 
               <!-- Orange rotation handle in bottom-right corner -->
-              <circle class="nav-doghouse-rotate-handle" cx="48.5" cy="68.5" r="4"
+              ${canEdit ? `<circle class="nav-doghouse-rotate-handle" cx="48.5" cy="68.5" r="4"
                       fill="#f97316" stroke="#ffffff" stroke-width="1.5"
                       style="cursor: grab; pointer-events: all;">
                 <title>Drag to rotate</title>
-              </circle>
+              </circle>` : ''}
             </svg>
           </div>
         `;
@@ -997,8 +1014,8 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
 
         const marker = L.marker(markerPos, {
           icon,
-          draggable: true,
-          autoPan: true,
+          draggable: canEdit,
+          autoPan: canEdit,
           zIndexOffset: 400,
         });
 
@@ -1037,12 +1054,15 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
         });
 
         this.doghouseLayerGroup.addLayer(marker);
-        this.attachDoghouseRotateHandle(marker, legKey, i);
+        if (canEdit) {
+          this.attachDoghouseRotateHandle(marker, legKey, i);
+        }
       }
     }
   }
 
   private attachDoghouseRotateHandle(marker: L.Marker, legKey: string, legIndex: number): void {
+    if (this.readOnly() || !this.hasActivePlan()) return;
     const bindHandle = () => {
       const el = marker.getElement();
       if (!el) return;
@@ -1213,6 +1233,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
   }
 
   private attachWpDataBoxRotateHandle(marker: L.Marker, wpKey: string, wpIndex: number): void {
+    if (this.readOnly() || !this.hasActivePlan()) return;
     const bindHandle = () => {
       const el = marker.getElement();
       if (!el) return;
