@@ -754,8 +754,9 @@ export class App implements AfterViewInit, OnDestroy {
         this.notify('Plan not found or could not be loaded', 'error');
         return;
       }
-      this.applyPlan(plan);
-      this.notify(`Loaded shared plan: "${plan.name}"`);
+      this.applyPlan(plan, true);
+      this.activeTab.set('route');
+      this.notify(`Loaded shared plan: "${plan.name}" (Read-Only)`);
     } catch (err: any) {
       this.notify(`Failed to load plan: ${err?.message || err}`, 'error');
     } finally {
@@ -763,11 +764,11 @@ export class App implements AfterViewInit, OnDestroy {
     }
   }
 
-  protected applyPlan(plan: NavigationPlan) {
+  protected applyPlan(plan: NavigationPlan, forceReadOnly = false) {
     this.activePlan.set(plan);
     this.currentLocalPlanName.set(plan.name);
     const currentUid = this.auth.uid();
-    const isOwner = !!currentUid && plan.ownerUid === currentUid;
+    const isOwner = !forceReadOnly && !!currentUid && plan.ownerUid === currentUid;
     this.readOnly.set(!isOwner);
     this.waypoints.set(plan.waypoints);
     if (plan.speeds) this.speeds.set(plan.speeds);

@@ -474,4 +474,29 @@ describe('App Route Planner Drawer & Tabs', () => {
     expect((app as any).waypoints()[11].name).toBe('LLHA Haifa');
     expect((app as any).currentLocalPlanName()).toBe('LLHZ to LLHA');
   });
+
+  it('should load shared plan from url in read-only mode', async () => {
+    const sharedPlan = {
+      id: 'shared-plan-999',
+      name: 'Shared Scenic Tour',
+      ownerUid: 'other-user',
+      authorName: 'Other Pilot',
+      isPublic: true,
+      createdAt: '2026-01-01',
+      updatedAt: '2026-01-01',
+      waypoints: [
+        { name: 'LLHZ', lat: 32.18, lon: 34.83, altFt: 800 },
+        { name: 'LLHA', lat: 32.81, lon: 35.04, altFt: 1000 },
+      ],
+    };
+
+    vi.spyOn((app as any).planService, 'getPlan').mockResolvedValue(sharedPlan);
+
+    await (app as any).loadPlanFromUrl('shared-plan-999');
+
+    expect((app as any).activePlan()?.id).toBe('shared-plan-999');
+    expect((app as any).readOnly()).toBe(true);
+    expect((app as any).activeTab()).toBe('route');
+    expect((app as any).waypoints().length).toBe(2);
+  });
 });
