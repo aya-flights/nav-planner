@@ -490,17 +490,24 @@ describe('PlannerMap', () => {
     expect(mapContainer.classList.contains('vcp-placing-cursor')).toBe(true);
   });
 
-  it('should render waypoint circle resize handle when editable', () => {
+  it('should render resize handle on Visual Check Point circles and not on waypoint circles', () => {
     fixture.componentRef.setInput('waypoints', [
       { name: 'LLHZ', lat: 32.18, lon: 34.83, altFt: 1000 },
       { name: 'LLHA', lat: 32.81, lon: 35.04, altFt: 1000 },
     ]);
+    fixture.componentRef.setInput('visualCheckPoints', [{ name: 'Tower', lat: 32.3, lon: 34.9 }]);
     fixture.detectChanges();
 
     const wpMarkers = (component as any).wpMarkers as L.Marker[];
     expect(wpMarkers.length).toBe(2);
-    const html = (wpMarkers[0].options.icon as L.DivIcon).options.html as string;
-    expect(html).toContain('wp-circle-resize-handle');
+    const wpHtml = (wpMarkers[0].options.icon as L.DivIcon).options.html as string;
+    expect(wpHtml).not.toContain('resize-handle');
+
+    const vcpMarkers = ((component as any).vcpLayerGroup as L.LayerGroup)
+      .getLayers()
+      .filter(l => l instanceof L.Marker) as L.Marker[];
+    const vcpHtml = (vcpMarkers[0].options.icon as L.DivIcon).options.html as string;
+    expect(vcpHtml).toContain('vcp-circle-resize-handle');
   });
 
   it('should keep fixed pixel distance for databoxes, doghouses, and VCP labels across zoom levels', () => {

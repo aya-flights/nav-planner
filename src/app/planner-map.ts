@@ -270,14 +270,14 @@ export interface RouteEditEvent {
     :host ::ng-deep .vcp-planner-circle:active {
       cursor: grabbing;
     }
-    :host ::ng-deep .wp-circle-resize-handle {
+    :host ::ng-deep .vcp-circle-resize-handle {
       position: absolute;
       bottom: -4px;
       right: -4px;
       width: 10px;
       height: 10px;
       border-radius: 50%;
-      background: #3b82f6;
+      background: #f97316;
       border: 1.5px solid #ffffff;
       box-sizing: border-box;
       cursor: nwse-resize;
@@ -285,9 +285,9 @@ export interface RouteEditEvent {
       box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
       z-index: 12;
     }
-    :host ::ng-deep .wp-circle-resize-handle:hover {
+    :host ::ng-deep .vcp-circle-resize-handle:hover {
       transform: scale(1.25);
-      background: #2563eb;
+      background: #ea580c;
     }
     :host ::ng-deep .vcp-label-icon {
       background: transparent;
@@ -342,7 +342,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
   readonly waypointAdded = output<Waypoint>();
   readonly waypointMoved = output<{ index: number; lat: number; lon: number }>();
   readonly waypointRemoved = output<number>();
-  readonly waypointCircleRadiusChanged = output<number>();
+  readonly vcpCircleRadiusChanged = output<number>();
   readonly checkPointAdded = output<VisualCheckPoint>();
   readonly checkPointMoved = output<{ index: number; lat: number; lon: number }>();
   readonly checkPointLabelChanged = output<{ index: number; lat: number; lon: number; rotation: number }>();
@@ -896,12 +896,9 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
       const diameter = radius * 2;
       const canEditWaypoint = !this.readOnly() && this.hasActivePlan();
       const canInteractWithBox = this.hasActivePlan() || this.readOnly();
-      const resizeHandleHtml = canEditWaypoint
-        ? `<span class="wp-circle-resize-handle" title="Drag to resize waypoint circle"></span>`
-        : '';
       const icon = L.divIcon({
         className: 'wp-planner-marker',
-        html: `<div class="wp-planner-circle" style="position: relative; width: ${diameter}px; height: ${diameter}px; border-color: ${cfg.waypointFrameColor};">${resizeHandleHtml}</div>`,
+        html: `<div class="wp-planner-circle" style="width: ${diameter}px; height: ${diameter}px; border-color: ${cfg.waypointFrameColor};"></div>`,
         iconSize: [diameter, diameter],
         iconAnchor: [radius, radius], // Center of circle
       });
@@ -912,10 +909,6 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
         autoPan: canEditWaypoint,
         zIndexOffset: 500, // Route waypoints above CVFR icons
       }).addTo(this.map!);
-
-      if (canEditWaypoint) {
-        this.attachWpCircleResizeHandle(marker);
-      }
 
       // Hover tooltip for quick altitude glance
       marker.bindTooltip(`WP ${idx + 1}: ${wp.name} (${Math.round(wp.altFt)} ft MSL)`, {
@@ -1661,9 +1654,12 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
 
     this.visualCheckPoints().forEach((vcp, idx) => {
       const vcpLatLng = L.latLng(vcp.lat, vcp.lon);
+      const resizeHandleHtml = canEdit
+        ? `<span class="vcp-circle-resize-handle" title="Drag to resize visual check point circle"></span>`
+        : '';
       const icon = L.divIcon({
         className: 'vcp-planner-marker',
-        html: `<div class="vcp-planner-circle" style="width: ${diameter}px; height: ${diameter}px; border: 2.5px solid ${color}; background: ${color}33;"></div>`,
+        html: `<div class="vcp-planner-circle" style="position: relative; width: ${diameter}px; height: ${diameter}px; border: 2.5px solid ${color}; background: ${color}33;">${resizeHandleHtml}</div>`,
         iconSize: [diameter, diameter],
         iconAnchor: [radius, radius],
       });
@@ -1674,6 +1670,10 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
         autoPan: canEdit,
         zIndexOffset: 450,
       });
+
+      if (canEdit) {
+        this.attachVcpCircleResizeHandle(marker);
+      }
 
       marker.bindTooltip(`VCP ${idx + 1}: ${vcp.name}${vcp.eta ? ` (${vcp.eta})` : ''}`, {
         direction: 'top',
@@ -1883,12 +1883,12 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
     setTimeout(bindHandle, 0);
   }
 
-  private attachWpCircleResizeHandle(marker: L.Marker): void {
+  private attachVcpCircleResizeHandle(marker: L.Marker): void {
     const bindHandle = () => {
       const el = marker.getElement();
       if (!el) return;
-      const handle = el.querySelector('.wp-circle-resize-handle') as HTMLElement | null;
-      const circle = el.querySelector('.wp-planner-circle') as HTMLElement | null;
+      const handle = el.querySelector('.vcp-circle-resize-handle') as HTMLElement | null;
+      const circle = el.querySelector('.vcp-planner-circle') as HTMLElement | null;
       if (!handle || !circle) return;
 
       L.DomEvent.disableClickPropagation(handle);
@@ -1910,7 +1910,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
           const clientX = 'touches' in moveEv ? moveEv.touches[0].clientX : (moveEv as MouseEvent).clientX;
           const clientY = 'touches' in moveEv ? moveEv.touches[0].clientY : (moveEv as MouseEvent).clientY;
           const dist = Math.hypot(clientX - centerX, clientY - centerY);
-          currentRadius = Math.max(5, Math.min(100, Math.round(dist)));
+          currentRadius = Math.max(4, Math.min(60, Math.round(dist)));
           const d = currentRadius * 2;
           circle.style.width = `${d}px`;
           circle.style.height = `${d}px`;
@@ -1924,7 +1924,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
           window.removeEventListener('touchend', onEnd);
           marker.dragging?.enable();
           this.map?.dragging?.enable();
-          this.waypointCircleRadiusChanged.emit(currentRadius);
+          this.vcpCircleRadiusChanged.emit(currentRadius);
         };
 
         window.addEventListener('mousemove', onMove);

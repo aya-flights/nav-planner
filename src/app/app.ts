@@ -763,8 +763,8 @@ export class App implements AfterViewInit, OnDestroy {
     saveVisualCheckPoints(next);
   }
 
-  protected onWaypointCircleRadiusChanged(radius: number) {
-    this.updatePlannerSetting('waypointCircleRadius', radius);
+  protected onVcpCircleRadiusChanged(radius: number) {
+    this.updatePlannerSetting('vcpCircleRadius', radius);
   }
 
   protected removeCheckPoint(index: number) {
