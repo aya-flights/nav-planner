@@ -607,4 +607,44 @@ describe('PlannerMap', () => {
     expect(map.scrollWheelZoom.enabled()).toBe(true);
     expect((component as any).zoomControl.getContainer().style.display).toBe('');
   });
+
+  it('should preserve orientation when dragging databox, doghouse, and VCP label', () => {
+    fixture.componentRef.setInput('hasActivePlan', true);
+    fixture.componentRef.setInput('readOnly', false);
+    fixture.componentRef.setInput('waypoints', [
+      { name: 'LLHZ', lat: 32.18, lon: 34.83, altFt: 1000, doghouseRotation: 42 },
+      { name: 'WP1', lat: 32.30, lon: 34.93, altFt: 2000, dataBoxRotation: 28 },
+    ]);
+    fixture.componentRef.setInput('visualCheckPoints', [
+      { name: 'Tower', lat: 32.24, lon: 34.88, labelRotation: 55 },
+    ]);
+    fixture.detectChanges();
+
+    let emittedDb: any = null;
+    component.wpDataBoxChanged.subscribe(e => { emittedDb = e; });
+    const dbMarker = ((component as any).wpDataBoxLayerGroup as L.LayerGroup)
+      .getLayers()
+      .find(l => l instanceof L.Marker) as L.Marker;
+    dbMarker.setLatLng([32.31, 34.94]);
+    dbMarker.fire('dragend');
+    expect(emittedDb?.rotation).toBe(28);
+
+    let emittedDh: any = null;
+    component.doghouseChanged.subscribe(e => { emittedDh = e; });
+    const dhMarker = ((component as any).doghouseLayerGroup as L.LayerGroup)
+      .getLayers()
+      .find(l => l instanceof L.Marker) as L.Marker;
+    dhMarker.setLatLng([32.25, 34.90]);
+    dhMarker.fire('dragend');
+    expect(emittedDh?.rotation).toBe(42);
+
+    let emittedVcp: any = null;
+    component.checkPointLabelChanged.subscribe(e => { emittedVcp = e; });
+    const vcpMarkers = ((component as any).vcpLayerGroup as L.LayerGroup)
+      .getLayers()
+      .filter(l => l instanceof L.Marker) as L.Marker[];
+    vcpMarkers[1].setLatLng([32.25, 34.89]);
+    vcpMarkers[1].fire('dragend');
+    expect(emittedVcp?.rotation).toBe(55);
+  });
 });

@@ -401,6 +401,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
     leaderLine: L.Polyline;
   }> = [];
   private vcpLabelOffsets = new Map<number, { x: number; y: number }>();
+  private vcpLabelRotations = new Map<number, number>();
   private vcpEntries: Array<{
     index: number;
     marker: L.Marker;
@@ -423,6 +424,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
     }
     if (changes['visualCheckPoints']) {
       this.vcpLabelOffsets.clear();
+      this.vcpLabelRotations.clear();
     }
     if (changes['visualCheckPoints'] || changes['settings'] || changes['readOnly'] || changes['hasActivePlan']) {
       this.renderVisualCheckPoints();
@@ -1046,7 +1048,8 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
           const offset = this.latLngToOffset(anchor, pos);
           if (offset) this.wpDataBoxOffsets.set(wpKey, offset);
           if (!this.readOnly() && this.hasActivePlan()) {
-            const rot = this.wpDataBoxRotations.get(wpKey) ?? wp.dataBoxRotation ?? 0;
+            const rot = this.wpDataBoxRotations.get(wpKey) ?? wp.dataBoxRotation ?? defaultRotation;
+            this.wpDataBoxRotations.set(wpKey, rot);
             this.wpDataBoxChanged.emit({
               wpIndex: idx,
               lat: Number(pos.lat.toFixed(6)),
@@ -1240,7 +1243,8 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
           const offset = this.latLngToOffset(anchorLatLng, pos);
           if (offset) this.doghouseOffsets.set(legKey, offset);
           if (!this.readOnly() && this.hasActivePlan()) {
-            const rot = this.doghouseRotations.get(legKey) ?? p1.doghouseRotation ?? 0;
+            const rot = this.doghouseRotations.get(legKey) ?? p1.doghouseRotation ?? defaultRotation;
+            this.doghouseRotations.set(legKey, rot);
             this.doghouseChanged.emit({
               legIndex: i,
               lat: Number(pos.lat.toFixed(6)),
@@ -1837,7 +1841,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
         labelPos = this.offsetToLatLng(vcpLatLng, defaultOffset);
         this.vcpLabelOffsets.set(idx, defaultOffset);
       }
-      const rotationDeg = vcp.labelRotation ?? 0;
+      const rotationDeg = this.vcpLabelRotations.get(idx) ?? vcp.labelRotation ?? 0;
 
       // Dashed 1px black connector line (hidden by default, visible while dragging)
       const leaderLine = L.polyline([vcpLatLng, labelPos], {
@@ -1909,11 +1913,12 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
         const offset = this.latLngToOffset(anchor, pos);
         if (offset) this.vcpLabelOffsets.set(idx, offset);
         if (canEdit) {
+          const rot = this.vcpLabelRotations.get(idx) ?? vcp.labelRotation ?? rotationDeg;
           this.checkPointLabelChanged.emit({
             index: idx,
             lat: Number(pos.lat.toFixed(6)),
             lon: Number(pos.lng.toFixed(6)),
-            rotation: rotationDeg,
+            rotation: rot,
           });
         }
       });
@@ -1978,7 +1983,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
         const handleCenterX = handleRect.left + handleRect.width / 2;
         const handleCenterY = handleRect.top + handleRect.height / 2;
 
-        let activeRotation = initialRot;
+        let activeRotation = this.vcpLabelRotations.get(idx) ?? initialRot;
         const currentHandleAngleDeg = Math.atan2(handleCenterY - centerY, handleCenterX - centerX) * (180 / Math.PI);
         const baseHandleAngleDeg = currentHandleAngleDeg - activeRotation;
 
@@ -2002,6 +2007,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
           marker.dragging?.enable();
           this.map?.dragging?.enable();
 
+          this.vcpLabelRotations.set(idx, activeRotation);
           if (canEdit) {
             const pos = marker.getLatLng();
             this.checkPointLabelChanged.emit({
