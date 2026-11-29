@@ -253,6 +253,21 @@ export interface RouteEditEvent {
     :host ::ng-deep .wp-databox-rotate-handle:active {
       cursor: grabbing;
     }
+    :host ::ng-deep .leg-minute-tick {
+      background: transparent !important;
+      border: none !important;
+    }
+    :host ::ng-deep .leg-tick-label {
+      display: inline-block;
+      transform: translate(-50%, -50%);
+      font-size: 10px;
+      font-weight: 700;
+      font-family: system-ui, -apple-system, sans-serif;
+      line-height: 1;
+      white-space: nowrap;
+      pointer-events: none;
+      text-shadow: -1px -1px 0 #fff, 1px -1px 0 #fff, -1px 1px 0 #fff, 1px 1px 0 #fff;
+    }
     :host ::ng-deep .leaflet-container.vcp-placing-cursor {
       cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%23f97316' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%23f97316'/%3E%3Cline x1='16' y1='1' x2='16' y2='8' stroke='%23f97316' stroke-width='2'/%3E%3Cline x1='16' y1='24' x2='16' y2='31' stroke='%23f97316' stroke-width='2'/%3E%3Cline x1='1' y1='16' x2='8' y2='16' stroke='%23f97316' stroke-width='2'/%3E%3Cline x1='24' y1='16' x2='31' y2='16' stroke='%23f97316' stroke-width='2'/%3E%3C/svg%3E") 16 16, crosshair !important;
     }
@@ -1525,7 +1540,8 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
 
     const tickColor = cfg?.routeLineColor || '#2563eb';
     const tickWeight = Math.max(2, (cfg?.routeLineWidth || 3.5) - 0.5);
-    const tickHalfPx = 5; // 10px perpendicular tick across the route line
+    const oddHalfPx = 10; // 20px perpendicular tick (100% longer than original 10px)
+    const evenHalfPx = oddHalfPx * 2; // Even tick numbers (2, 4, 6...) are twice as long
 
     for (let i = 0; i < wps.length - 1; i++) {
       const p1 = wps[i];
@@ -1543,7 +1559,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
       const len = Math.hypot(dx, dy);
       if (len <= 0.001) continue;
 
-      // Normal perpendicular to route line
+      // Normal perpendicular to route line pointing to the right side of the track
       const nx = -dy / len;
       const ny = dx / len;
 
@@ -1551,6 +1567,10 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
         const tSec = k * intervalSec;
         const frac = tSec / leg.eteSec;
         if (frac >= 0.999) continue;
+
+        const tickMins = Math.round((tSec / 60) * 10) / 10;
+        const isEvenTick = Math.abs(tickMins % 2) < 1e-6;
+        const tickHalfPx = isEvenTick ? evenHalfPx : oddHalfPx;
 
         const centerLat = p1.lat + (p2.lat - p1.lat) * frac;
         const centerLon = p1.lon + (p2.lon - p1.lon) * frac;
@@ -1569,7 +1589,6 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
           interactive: true,
         });
 
-        const tickMins = Math.round((tSec / 60) * 10) / 10;
         const distSoFar = (leg.distanceNm * frac).toFixed(1);
         tickLine.bindTooltip(`${tickMins} min (${distSoFar} NM)`, {
           direction: 'top',
@@ -1577,6 +1596,19 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
         });
 
         this.legTicksLayerGroup.addLayer(tickLine);
+
+        // Place minute number at the end of the time tick line on the right side
+        const labelPt = centerPt.add([nx * (tickHalfPx + 8), ny * (tickHalfPx + 8)]);
+        const labelMarker = L.marker(this.map.layerPointToLatLng(labelPt), {
+          icon: L.divIcon({
+            className: 'leg-minute-tick',
+            html: `<span class="leg-tick-label" style="color: ${tickColor};">${tickMins}</span>`,
+            iconSize: [0, 0],
+            iconAnchor: [0, 0],
+          }),
+          interactive: false,
+        });
+        this.legTicksLayerGroup.addLayer(labelMarker);
       }
     }
   }

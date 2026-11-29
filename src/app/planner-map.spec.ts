@@ -364,8 +364,22 @@ describe('PlannerMap', () => {
     fixture.detectChanges();
 
     const legTicksLayerGroup = (component as any).legTicksLayerGroup as L.LayerGroup;
-    const ticks = legTicksLayerGroup.getLayers().filter(l => l instanceof L.Polyline);
-    expect(ticks.length).toBeGreaterThan(0);
+    const ticks = legTicksLayerGroup.getLayers().filter(l => l instanceof L.Polyline) as L.Polyline[];
+    const tickLabels = legTicksLayerGroup.getLayers().filter(l => l instanceof L.Marker) as L.Marker[];
+    expect(ticks.length).toBeGreaterThan(1);
+    expect(tickLabels.length).toBe(ticks.length);
+
+    // Odd tick (1 min) is 20px, even tick (2 min) is twice as long (40px)
+    const map = (component as any).map as L.Map;
+    const lineLenPx = (line: L.Polyline) => {
+      const pts = line.getLatLngs() as L.LatLng[];
+      const a = map.latLngToLayerPoint(pts[0]);
+      const b = map.latLngToLayerPoint(pts[1]);
+      return Math.hypot(b.x - a.x, b.y - a.y);
+    };
+    expect(lineLenPx(ticks[0])).toBeCloseTo(20, 0);
+    expect(lineLenPx(ticks[1])).toBeCloseTo(40, 0);
+    expect((tickLabels[1].options.icon as L.DivIcon).options.html as string).toContain('>2<');
   });
 
   it('should position databox to the left of the flight track and doghouse at 25% of leg by default', () => {
