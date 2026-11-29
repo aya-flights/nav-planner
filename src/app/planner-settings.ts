@@ -1,9 +1,11 @@
 export type DashStyle = 'solid' | 'dashed' | 'dotted';
 export type TextWeight = 'normal' | 'semibold' | 'bold';
+export type MapMode = 'draw' | 'pan' | 'fixed';
 
 export interface PlannerSettings {
   // General
   mapClickAdd: boolean;
+  mapMode?: MapMode;
 
   // Leg (Route line)
   routeLineColor: string;          // default: '#2563eb'
@@ -40,6 +42,7 @@ export interface PlannerSettings {
 
 export const DEFAULT_PLANNER_SETTINGS: PlannerSettings = {
   mapClickAdd: true,
+  mapMode: 'draw',
   routeLineColor: '#2563eb',
   routeLineStyle: 'solid',
   routeLineWidth: 3.5,

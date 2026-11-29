@@ -446,6 +446,7 @@ input, select, button, .btn { background: #2b2e34; color: #eee; border: 1px soli
 button, .btn { cursor: pointer; }
 button:disabled { opacity: .4; cursor: default; }
 .primary, .on { background: #2a6fdb; border-color: #2a6fdb; color: #fff; }
+.pan-on { background: #15803d; border-color: #16a34a; color: #fff; }
 .chip { font-size: 12px; padding: 3px 8px; }
 .danger { background: #b82525; border-color: #b82525; color: #fff; }
 

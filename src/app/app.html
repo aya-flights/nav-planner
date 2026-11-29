@@ -7,6 +7,7 @@
       [visualCheckPoints]="visualCheckPoints()"
       [legs]="legs()"
       [mapClickAdd]="plannerSettings().mapClickAdd"
+      [mapFixed]="mapMode() === 'fixed'"
       [placingCheckPoint]="placingCheckPoint()"
       [settings]="plannerSettings()"
       [readOnly]="readOnly()"
@@ -240,8 +241,8 @@
                     @if (readOnly()) {
                       <span class="ro-badge">READ ONLY</span>
                     } @else {
-                      <button type="button" class="chip" [class.on]="plannerSettings().mapClickAdd" [attr.aria-pressed]="plannerSettings().mapClickAdd" (click)="placingCheckPoint.set(false); updatePlannerSetting('mapClickAdd', !plannerSettings().mapClickAdd)" title="Toggle map click mode">
-                        {{ plannerSettings().mapClickAdd ? 'Map Draw' : 'Map Pan' }}
+                      <button type="button" class="chip" [class.on]="mapMode() === 'draw'" [class.pan-on]="mapMode() === 'pan'" [attr.aria-pressed]="mapMode() !== 'fixed'" (click)="cycleMapMode()" title="Cycle map mode: Map Draw → Map Pan → Map Fixed">
+                        {{ mapMode() === 'draw' ? 'Map Draw' : (mapMode() === 'pan' ? 'Map Pan' : 'Map Fixed') }}
                       </button>
                       <button type="button" class="chip vcp-add-btn" [class.on]="placingCheckPoint()" [attr.aria-pressed]="placingCheckPoint()" (click)="togglePlacingCheckPoint()" title="Pin a visual check point on the map">
                         + Check Point

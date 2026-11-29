@@ -15,6 +15,7 @@ import { PlanService } from './plan.service';
 import { NavigationPlan } from './plan.model';
 import {
   DEFAULT_PLANNER_SETTINGS,
+  MapMode,
   PlannerSettings,
   loadPlannerSettings,
   parsePlannerSettings,
@@ -222,6 +223,25 @@ export class App implements AfterViewInit, OnDestroy {
       showWaypointDataBoxes: this.showWaypointDataBoxes(),
       showVisualCheckPoints: this.showVisualCheckPoints(),
     });
+  }
+
+  protected readonly mapMode = computed<MapMode>(() => {
+    const s = this.plannerSettings();
+    return s.mapMode ?? (s.mapClickAdd ? 'draw' : 'pan');
+  });
+
+  protected cycleMapMode(): void {
+    const current = this.mapMode();
+    const next: MapMode = current === 'draw' ? 'pan' : (current === 'pan' ? 'fixed' : 'draw');
+    this.placingCheckPoint.set(false);
+    const updated: PlannerSettings = {
+      ...this.plannerSettings(),
+      mapMode: next,
+      mapClickAdd: next === 'draw',
+    };
+    this.plannerSettings.set(updated);
+    savePlannerSettings(updated);
+    this.mapClickAdd.set(next === 'draw');
   }
 
   protected updatePlannerSetting<K extends keyof PlannerSettings>(key: K, val: PlannerSettings[K]): void {

@@ -627,10 +627,18 @@ describe('App Route Planner Drawer & Tabs', () => {
 
     const toggleBtn = topBar?.querySelector('button.chip') as HTMLButtonElement | null;
     expect(toggleBtn?.textContent?.trim()).toBe('Map Draw');
+    expect(toggleBtn?.classList.contains('on')).toBe(true);
 
     toggleBtn?.click();
     fixture.detectChanges();
     expect(toggleBtn?.textContent?.trim()).toBe('Map Pan');
+    expect(toggleBtn?.classList.contains('pan-on')).toBe(true);
+
+    toggleBtn?.click();
+    fixture.detectChanges();
+    expect(toggleBtn?.textContent?.trim()).toBe('Map Fixed');
+    expect(toggleBtn?.classList.contains('on')).toBe(false);
+    expect(toggleBtn?.classList.contains('pan-on')).toBe(false);
 
     const topBtnTexts = Array.from(topBar?.querySelectorAll('button') ?? []).map((b) => b.textContent?.trim());
     expect(topBtnTexts).toContain('+ Check Point');

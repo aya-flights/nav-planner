@@ -339,6 +339,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
   readonly legs = input<LegSummary[]>([]);
   readonly showDoghouses = input(true);
   readonly mapClickAdd = input(true);
+  readonly mapFixed = input(false);
   readonly placingCheckPoint = input(false);
   readonly showCvfrPoints = input(true);
   readonly showCvfrRoutes = input(true);
@@ -366,6 +367,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
 
   private readonly mapContainer = viewChild.required<ElementRef<HTMLDivElement>>('mapContainer');
   private map?: L.Map;
+  private zoomControl?: L.Control.Zoom;
   private routeLine?: L.Polyline;
   private wpMarkers: L.Marker[] = [];
   private vcpLayerGroup = L.layerGroup();
@@ -427,6 +429,9 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
     }
     if (changes['placingCheckPoint']) {
       this.updatePlacingCursor();
+    }
+    if (changes['mapFixed']) {
+      this.updateMapZoomLock();
     }
     if (changes['activeBaseLayer']) {
       this.updateActiveBaseLayer();
@@ -546,7 +551,8 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
     });
 
     // Position controls nicely
-    L.control.zoom({ position: 'topright' }).addTo(this.map);
+    this.zoomControl = L.control.zoom({ position: 'topright' }).addTo(this.map);
+    this.updateMapZoomLock();
 
     // Keep all annotation offsets (waypoint databoxes, doghouses, VCP labels) at a fixed pixel distance across zoom levels
     this.map.on('zoomend', () => {
@@ -1742,6 +1748,28 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
     const container = this.map?.getContainer();
     if (!container) return;
     container.classList.toggle('vcp-placing-cursor', this.placingCheckPoint());
+  }
+
+  private updateMapZoomLock(): void {
+    if (!this.map) return;
+    const fixed = this.mapFixed();
+    if (fixed) {
+      this.map.scrollWheelZoom.disable();
+      this.map.doubleClickZoom.disable();
+      this.map.touchZoom.disable();
+      this.map.boxZoom.disable();
+      this.map.keyboard.disable();
+    } else {
+      this.map.scrollWheelZoom.enable();
+      this.map.doubleClickZoom.enable();
+      this.map.touchZoom.enable();
+      this.map.boxZoom.enable();
+      this.map.keyboard.enable();
+    }
+    const zoomEl = this.zoomControl?.getContainer();
+    if (zoomEl) {
+      zoomEl.style.display = fixed ? 'none' : '';
+    }
   }
 
   private offsetToLatLng(anchor: L.LatLng, offset: { x: number; y: number }): L.LatLng {

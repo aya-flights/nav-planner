@@ -590,4 +590,21 @@ describe('PlannerMap', () => {
     expect(drift1End.lat).toBeCloseTo(midPts[1].lat, 6);
     expect(drift2End.lat).toBeCloseTo(midPts[0].lat, 6);
   });
+
+  it('should lock zoom handlers and hide zoom control when mapFixed is true', () => {
+    fixture.componentRef.setInput('mapFixed', true);
+    fixture.detectChanges();
+
+    const map = (component as any).map as L.Map;
+    expect(map.scrollWheelZoom.enabled()).toBe(false);
+    expect(map.doubleClickZoom.enabled()).toBe(false);
+    expect(map.touchZoom.enabled()).toBe(false);
+    expect(map.boxZoom.enabled()).toBe(false);
+    expect((component as any).zoomControl.getContainer().style.display).toBe('none');
+
+    fixture.componentRef.setInput('mapFixed', false);
+    fixture.detectChanges();
+    expect(map.scrollWheelZoom.enabled()).toBe(true);
+    expect((component as any).zoomControl.getContainer().style.display).toBe('');
+  });
 });
