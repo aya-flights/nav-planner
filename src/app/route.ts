@@ -6,6 +6,7 @@ export interface Waypoint {
   lat: number;
   lon: number;
   altFt: number; // MSL
+  legAltFt?: number; // altitude for leg starting at this waypoint (defaults to altFt)
   groundFt?: number; // terrain under a clicked waypoint, for the low-altitude warning
   runways?: number[]; // true runway headings (deg) for final approach alignment
   dataBoxPos?: { lat: number; lon: number };

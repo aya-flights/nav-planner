@@ -98,6 +98,7 @@ export interface LegSummary {
   trueCourseDeg?: number;
   magneticHeadingDeg?: number;
   eteSec: number;
+  altFt?: number;
 }
 
 export interface ApproachInfo {
@@ -153,6 +154,7 @@ export function describeLegs(
       trueCourseDeg: Math.round(trueCourse) % 360 || 360,
       magneticHeadingDeg: finalCourse,
       eteSec: distM / gsMps,
+      altFt: prev.legAltFt ?? prev.altFt,
     };
   });
 }

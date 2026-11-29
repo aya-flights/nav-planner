@@ -314,6 +314,10 @@
                               <span>{{ leg.distanceNm.toFixed(1) }} NM</span>
                               <span>·</span>
                               <span>{{ fmtShort(leg.eteSec) }}</span>
+                              <span class="leg-alt-edit">
+                                <input class="alt" [disabled]="readOnly()" type="number" step="100" [value]="leg.altFt ?? waypoints()[i]?.altFt" (change)="editLegAlt(i, $any($event.target).value)" aria-label="Leg {{ i + 1 }} altitude (ft MSL)" />
+                                <span class="unit">ft</span>
+                              </span>
                             </div>
                           </li>
                         }

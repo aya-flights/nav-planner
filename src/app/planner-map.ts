@@ -1141,7 +1141,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
           }
         }
 
-        const legAlt = p2.altFt;
+        const legAlt = leg.altFt ?? p1.legAltFt ?? p1.altFt;
         const hdgNumber = `${Math.round(leg.courseDeg)}°`;
         const eteFormatted = this.formatEte(leg.eteSec);
         const defaultRotation = this.getDoghouseDefaultRotation(p1, p2);

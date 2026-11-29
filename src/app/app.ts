@@ -150,6 +150,7 @@ export class App implements AfterViewInit, OnDestroy {
         lat: Number(w.lat?.toFixed(5)),
         lon: Number(w.lon?.toFixed(5)),
         altFt: Math.round(w.altFt || 0),
+        legAltFt: w.legAltFt !== undefined ? Math.round(w.legAltFt) : undefined,
         dataBoxPos: w.dataBoxPos ? { lat: Number(w.dataBoxPos.lat.toFixed(5)), lon: Number(w.dataBoxPos.lon.toFixed(5)) } : undefined,
         dataBoxRotation: w.dataBoxRotation !== undefined ? Math.round(w.dataBoxRotation) : undefined,
         doghousePos: w.doghousePos ? { lat: Number(w.doghousePos.lat.toFixed(5)), lon: Number(w.doghousePos.lon.toFixed(5)) } : undefined,
@@ -752,6 +753,14 @@ export class App implements AfterViewInit, OnDestroy {
     } catch (e) {
       this.notify(`Could not import route: ${(e as Error).message}`, 'error');
     }
+  }
+
+  protected editLegAlt(legIndex: number, val: string) {
+    if (this.readOnly()) return;
+    const n = +val;
+    if (!Number.isFinite(n)) return;
+    const clamped = Math.max(0, Math.min(60000, Math.round(n)));
+    this.update(this.waypoints().map((w, i) => (i === legIndex ? { ...w, legAltFt: clamped } : w)));
   }
 
   protected togglePlacingCheckPoint() {

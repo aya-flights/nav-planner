@@ -141,8 +141,8 @@ describe('PlannerMap', () => {
     expect(html).toContain('10°');
     expect(html).not.toContain('010°');
 
-    // Verify Altitude without ALT label
-    expect(html).toContain("2,000'");
+    // Verify Altitude without ALT label (from leg starting endpoint: 800 ft)
+    expect(html).toContain("800'");
 
     // Verify Distance without DIST label
     expect(html).toContain('NM');

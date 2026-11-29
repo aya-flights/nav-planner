@@ -28,6 +28,7 @@ rules_version = '2';
 //       - lat: number (required, -90 to 90)
 //       - lon: number (required, -180 to 180)
 //       - altFt: number (required, 0 to 60000)
+//       - legAltFt: number (optional, 0 to 60000) - Leg altitude for the leg starting at this waypoint
 //       - groundFt: number (optional, -2000 to 30000)
 //       - runways: list of numbers (optional, max 20 items)
 //       - dataBoxPos: map of { lat, lon } (optional, lat: -90 to 90, lon: -180 to 180)
@@ -111,13 +112,14 @@ service cloud.firestore {
       return wp is map &&
         wp.keys().hasAll(['name', 'lat', 'lon', 'altFt']) &&
         wp.keys().hasOnly([
-          'name', 'lat', 'lon', 'altFt', 'groundFt', 'runways',
+          'name', 'lat', 'lon', 'altFt', 'legAltFt', 'groundFt', 'runways',
           'dataBoxPos', 'dataBoxRotation', 'doghousePos', 'doghouseRotation'
         ]) &&
         wp.name is string && wp.name.size() >= 1 && wp.name.size() <= 100 &&
         wp.lat is number && wp.lat >= -90 && wp.lat <= 90 &&
         wp.lon is number && wp.lon >= -180 && wp.lon <= 180 &&
         wp.altFt is number && wp.altFt >= 0 && wp.altFt <= 60000 &&
+        (!('legAltFt' in wp) || (wp.legAltFt is number && wp.legAltFt >= 0 && wp.legAltFt <= 60000)) &&
         (!('groundFt' in wp) || (wp.groundFt is number && wp.groundFt >= -2000 && wp.groundFt <= 30000)) &&
         (!('runways' in wp) || (wp.runways is list && wp.runways.size() <= 20)) &&
         (!('dataBoxPos' in wp) || isValidLatLon(wp.dataBoxPos)) &&

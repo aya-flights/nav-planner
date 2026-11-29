@@ -25,6 +25,9 @@ function cleanWaypoint(w: Waypoint): any {
   if (w.groundFt !== undefined && Number.isFinite(w.groundFt)) {
     wp.groundFt = Math.round(w.groundFt);
   }
+  if (w.legAltFt !== undefined && Number.isFinite(w.legAltFt)) {
+    wp.legAltFt = Math.max(0, Math.min(60000, Math.round(w.legAltFt)));
+  }
   if (Array.isArray(w.runways) && w.runways.length > 0) {
     wp.runways = w.runways.map(Number).filter((r) => Number.isFinite(r));
   }

@@ -708,6 +708,14 @@ describe('App Route Planner Drawer & Tabs', () => {
     expect(el.querySelectorAll('.legs-list .leg-card').length).toBe((app as any).legs().length);
     expect(el.querySelector('.wp-list')).toBeNull();
 
+    // Leg altitude starts from leg starting endpoint and is editable in Legs list
+    const legAltInput = el.querySelector('.legs-list .leg-alt-edit input.alt') as HTMLInputElement | null;
+    expect(legAltInput).toBeTruthy();
+    expect(Number(legAltInput?.value)).toBe((app as any).waypoints()[0].altFt);
+    (app as any).editLegAlt(0, '2500');
+    expect((app as any).legs()[0].altFt).toBe(2500);
+    expect((app as any).waypoints()[0].legAltFt).toBe(2500);
+
     // Switch to Visual Check Points sub-tab (separate from waypoints)
     (subtabBtns[2] as HTMLButtonElement).click();
     fixture.detectChanges();

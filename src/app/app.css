@@ -163,10 +163,17 @@
 }
 .leg-card-metrics {
   display: flex;
+  align-items: center;
   gap: 6px;
   font-size: 11.5px;
   color: #9cb;
   font-variant-numeric: tabular-nums;
+}
+.leg-alt-edit {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
 }
 .vcp-coords {
   font-size: 10.5px;
