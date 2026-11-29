@@ -180,12 +180,14 @@ describe('PlannerMap', () => {
     const firstIcon = markers[0].options.icon as L.DivIcon;
     const firstHtml = firstIcon.options.html as string;
     expect(firstHtml).toContain('>LLHZ</span>');
-    expect(firstHtml).toContain('>(00:00)</span>');
+    expect(firstHtml).toContain('>00:00</span>');
     expect(firstHtml).not.toContain('800 ft');
     expect(firstHtml).toContain('background: #ffffff;');
     expect(firstHtml).toContain('border: 1.6px solid');
     expect(firstHtml).toContain('color: #0f172a;');
-    expect(firstHtml).toContain('color: #b45309;');
+    expect(firstHtml).toContain('color: #000000;');
+    expect(firstHtml).toContain('font-weight: 400;');
+    expect(firstHtml).toContain('flex-direction: column;');
     expect(firstHtml).toContain('wp-databox-rotate-handle');
     expect(firstHtml).toContain('title="Drag to rotate"');
 

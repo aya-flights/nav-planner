@@ -425,9 +425,10 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
 
     // Keep undragged waypoint databoxes correctly positioned on zoom
     this.map.on('zoomend', () => {
-      this.wpDataBoxEntries.forEach(entry => {
+      const currentWps = this.waypoints();
+      this.wpDataBoxEntries.forEach((entry, idx) => {
         if (!this.wpDataBoxPositions.has(entry.wpKey) && this.map) {
-          const newPos = this.getWpDataBoxDefaultPos(entry.wp);
+          const newPos = this.getWpDataBoxDefaultPos(idx, currentWps);
           entry.marker.setLatLng(newPos);
           entry.leaderLine.setLatLngs([L.latLng(entry.wp.lat, entry.wp.lon), newPos]);
         }
@@ -767,11 +768,12 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
         offset: [0, -10],
       });
 
-      // B. Draggable & rotatable Waypoint DataBox with ETE instead of altitude
+      // B. Draggable & rotatable Waypoint DataBox with ETE under the name
       const wpKey = `${idx}_${wp.name}`;
-      const defaultPos = this.getWpDataBoxDefaultPos(wp);
+      const defaultPos = this.getWpDataBoxDefaultPos(idx, wps);
       const dataBoxPos = this.wpDataBoxPositions.get(wpKey) ?? (wp.dataBoxPos ? L.latLng(wp.dataBoxPos.lat, wp.dataBoxPos.lon) : defaultPos);
-      const rotationDeg = this.wpDataBoxRotations.get(wpKey) ?? wp.dataBoxRotation ?? 0;
+      const defaultRotation = this.getWpDataBoxDefaultRotation(idx, wps);
+      const rotationDeg = this.wpDataBoxRotations.get(wpKey) ?? wp.dataBoxRotation ?? defaultRotation;
       const wpOpacity = (cfg.waypointOpacity > 1 ? cfg.waypointOpacity / 100 : cfg.waypointOpacity).toFixed(2);
       const textSize = cfg.waypointTextSize || 12;
 
@@ -798,20 +800,21 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
               background: #ffffff;
               border: 1.6px solid ${cfg.waypointFrameColor};
               border-radius: 4px;
-              padding: 3px 8px;
+              padding: 4px 8px;
               font-size: ${textSize}px;
-              font-weight: 700;
               font-family: system-ui, -apple-system, sans-serif;
               color: #0f172a;
               box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
               display: inline-flex;
+              flex-direction: column;
               align-items: center;
-              gap: 6px;
+              justify-content: center;
+              position: relative;
               white-space: nowrap;
               user-select: none;
             ">
-              <span class="wp-databox-name">${wp.name}</span>
-              <span class="wp-databox-ete" style="color: #b45309; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: ${Math.max(9, textSize - 1)}px; font-weight: 800;">(${eteFormatted})</span>
+              <span class="wp-databox-name" style="font-weight: 700; color: #0f172a; line-height: 1.2;">${wp.name}</span>
+              <span class="wp-databox-ete" style="color: #000000; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: ${Math.max(9, textSize - 1)}px; font-weight: 400; line-height: 1.2;">${eteFormatted}</span>
               ${handleHtml}
             </div>
           </div>
@@ -880,8 +883,8 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
       marker.on('drag', (e: L.LeafletEvent) => {
         const pos = (e.target as L.Marker).getLatLng();
         if (!this.wpDataBoxPositions.has(wpKey) && this.map) {
-          const pt = this.map.latLngToLayerPoint(pos);
-          const newDbPos = this.map.layerPointToLatLng(pt.add([0, -28]));
+          const currentWps = this.waypoints();
+          const newDbPos = this.getWpDataBoxDefaultPos(idx, currentWps, pos);
           dataBoxMarker.setLatLng(newDbPos);
           leaderLine.setLatLngs([pos, newDbPos]);
         } else {
@@ -1150,13 +1153,63 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
     return L.latLng(midLat + Math.cos(rightRad) * distDeg, midLon + Math.sin(rightRad) * distDeg);
   }
 
-  private getWpDataBoxDefaultPos(wp: Waypoint): L.LatLng {
-    if (this.map) {
-      const radius = this.settings()?.waypointCircleRadius || 30;
-      const pt = this.map.latLngToLayerPoint([wp.lat, wp.lon]);
-      return this.map.layerPointToLatLng(pt.add([0, -(radius + 16)]));
+  private getWpDataBoxDefaultRotation(idx: number, wps: Waypoint[]): number {
+    if (wps.length < 2) return 0;
+    // Prefer outgoing leg, otherwise incoming leg
+    if (idx < wps.length - 1) {
+      return this.getDoghouseDefaultRotation(wps[idx], wps[idx + 1]);
+    } else if (idx > 0) {
+      return this.getDoghouseDefaultRotation(wps[idx - 1], wps[idx]);
     }
-    return L.latLng(wp.lat + 0.003, wp.lon);
+    return 0;
+  }
+
+  private getWpDataBoxDefaultPos(idx: number, wps: Waypoint[], customPos?: L.LatLng): L.LatLng {
+    const wp = wps[idx];
+    const wpLatLng = customPos ?? (wp ? L.latLng(wp.lat, wp.lon) : L.latLng(0, 0));
+    const radius = this.settings()?.waypointCircleRadius || 30;
+    const offsetPx = radius + 24;
+
+    // Determine relevant leg reference for normal vector:
+    // If outgoing leg exists (idx < wps.length - 1), use leg (wp -> wp+1).
+    // Else use incoming leg (wp-1 -> wp).
+    let p1 = wp;
+    let p2 = wps[idx + 1];
+    if (!p2 && idx > 0) {
+      p1 = wps[idx - 1];
+      p2 = wp;
+    }
+
+    if (this.map && p1 && p2) {
+      const pt1 = this.map.latLngToLayerPoint([p1.lat, p1.lon]);
+      const pt2 = this.map.latLngToLayerPoint([p2.lat, p2.lon]);
+      const dx = pt2.x - pt1.x;
+      const dy = pt2.y - pt1.y;
+      const len = Math.hypot(dx, dy);
+      if (len > 0.001) {
+        // Normal to the right of the leg direction (90 deg clockwise in screen coords):
+        // nx = -dy / len, ny = dx / len
+        const nx = -dy / len;
+        const ny = dx / len;
+        const currentPt = this.map.latLngToLayerPoint(wpLatLng);
+        return this.map.layerPointToLatLng(currentPt.add([nx * offsetPx, ny * offsetPx]));
+      }
+    }
+
+    if (this.map) {
+      // Default fallback if no leg: place to the right side of the circle (+x)
+      const currentPt = this.map.latLngToLayerPoint(wpLatLng);
+      return this.map.layerPointToLatLng(currentPt.add([offsetPx, 0]));
+    }
+
+    // Fallback if map not initialized yet
+    if (p1 && p2) {
+      const brg = bearing(p1.lat, p1.lon, p2.lat, p2.lon);
+      const rightRad = ((brg + 90) % 360) * (Math.PI / 180);
+      const distDeg = 0.004;
+      return L.latLng(wpLatLng.lat + Math.cos(rightRad) * distDeg, wpLatLng.lng + Math.sin(rightRad) * distDeg);
+    }
+    return L.latLng(wpLatLng.lat, wpLatLng.lng + 0.004);
   }
 
   private attachWpDataBoxRotateHandle(marker: L.Marker, wpKey: string, wpIndex: number): void {
