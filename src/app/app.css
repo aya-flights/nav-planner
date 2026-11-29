@@ -778,7 +778,7 @@ dialog.plan-modal {
   font-weight: 600;
   color: #cbd5e1;
 }
-.modal-input, .modal-textarea {
+.modal-input, .modal-textarea, .modal-select {
   background: #121418;
   border: 1px solid #3b4252;
   border-radius: 5px;
@@ -788,7 +788,14 @@ dialog.plan-modal {
   font-family: inherit;
   outline: none;
 }
-.modal-input:focus, .modal-textarea:focus {
+.modal-select {
+  cursor: pointer;
+}
+.modal-select option {
+  background: #1e222a;
+  color: #e5e9f0;
+}
+.modal-input:focus, .modal-textarea:focus, .modal-select:focus {
   border-color: #3b82f6;
 }
 .modal-textarea {

@@ -449,4 +449,29 @@ describe('App Route Planner Drawer & Tabs', () => {
     expect((app as any).waypoints().length).toBe(0);
     expect((app as any).currentLocalPlanName()).toBe('Plan 1');
   });
+
+  it('should populate codes and default name when a template is selected and create route', () => {
+    (app as any).auth.currentUser.set({ uid: 'user123', displayName: 'Captain Aya', email: 'aya@example.com' });
+    const dlg = (app as any).newPlanDialog()?.nativeElement;
+    if (dlg) {
+      dlg.showModal = vi.fn();
+      dlg.close = vi.fn();
+    }
+    (app as any).newPlanNameInput.set('Plan 1');
+    (app as any).newPlanCodesInput.set('');
+
+    // Select LLHZ to LLHA template
+    (app as any).onTemplateSelected('LLHZ to LLHA');
+    expect((app as any).selectedTemplate()).toBe('LLHZ to LLHA');
+    expect((app as any).newPlanNameInput()).toBe('LLHZ to LLHA');
+    expect((app as any).newPlanCodesInput()).toContain('BAZRA');
+    expect((app as any).newPlanCodesInput()).toContain('LLHA');
+
+    // Creating plan should resolve all 12 waypoints cleanly
+    (app as any).createPlanFromCodes();
+    expect((app as any).waypoints().length).toBe(12);
+    expect((app as any).waypoints()[0].name).toBe('LLHZ Herzliya');
+    expect((app as any).waypoints()[11].name).toBe('LLHA Haifa');
+    expect((app as any).currentLocalPlanName()).toBe('LLHZ to LLHA');
+  });
 });

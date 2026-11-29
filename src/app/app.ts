@@ -39,6 +39,38 @@ const WAYPOINT_LEAD_S = 80; // flight seconds before arrival that a waypoint app
 const VIEWS = { left: { yaw: -45, pitch: -15 }, front: { yaw: 0, pitch: -8 }, low: { yaw: 0, pitch: -8 }, right: { yaw: 45, pitch: -15 } };
 export type View = keyof typeof VIEWS;
 
+export interface PlanTemplate {
+  name: string;
+  codes: string;
+}
+
+export const PLAN_TEMPLATES: PlanTemplate[] = [
+  {
+    name: 'LLHZ to LLHA',
+    codes: 'LLHZ, BAZRA, DEROR, SHARO, ZYAAR, HADRA, FRDIS, BOREN, HOTRM, DAROM, GALIM, LLHA',
+  },
+  {
+    name: 'LLHA to LLHZ',
+    codes: 'LLHA, GALIM, DAROM, HOTRM, BOREN, FRDIS, HADRA, ZYAAR, SHARO, DEROR, BAZRA, LLHZ',
+  },
+  {
+    name: 'LLHZ to LLIB',
+    codes: 'LLHZ, BAZRA, DEROR, SHARO, ZYAAR, HADRA, EIRON, ZMGID, AFULA, TAVOR, DESHE, AMNON, LLIB',
+  },
+  {
+    name: 'LLIB to LLHZ',
+    codes: 'LLIB, AMNON, DESHE, TAVOR, AFULA, ZMGID, EIRON, HADRA, ZYAAR, SHARO, DEROR, BAZRA, LLHZ',
+  },
+  {
+    name: 'LLHZ to LLMG',
+    codes: 'LLHZ, BAZRA, DEROR, SHARO, ZYAAR, HADRA, EIRON, ZMGID, LLMG',
+  },
+  {
+    name: 'LLMG to LLHZ',
+    codes: 'LLMG, ZMGID, EIRON, HADRA, ZYAAR, SHARO, DEROR, BAZRA, LLHZ',
+  },
+];
+
 interface TerrainSample { distNm: number; groundFt: number; }
 interface StatusMsg { text: string; kind: 'info' | 'error'; }
 
@@ -93,6 +125,8 @@ export class App implements AfterViewInit, OnDestroy {
   protected readonly shareCopied = signal<boolean>(false);
 
   // New Plan modal state
+  protected readonly planTemplates = PLAN_TEMPLATES;
+  protected readonly selectedTemplate = signal<string>('');
   protected readonly newPlanNameInput = signal<string>('Plan 1');
   protected readonly newPlanCodesInput = signal<string>('');
   protected readonly newPlanError = signal<string | null>(null);
@@ -785,14 +819,37 @@ export class App implements AfterViewInit, OnDestroy {
       return;
     }
     const count = (this.userPlans().length || 0) + 1;
+    this.selectedTemplate.set('');
     this.newPlanNameInput.set(`Plan ${count}`);
     this.newPlanCodesInput.set('');
     this.newPlanError.set(null);
     this.newPlanDialog()?.nativeElement.showModal();
   }
 
+  protected onTemplateSelected(templateName: string) {
+    this.selectedTemplate.set(templateName);
+    if (!templateName) return;
+
+    const tpl = PLAN_TEMPLATES.find((t) => t.name === templateName);
+    if (!tpl) return;
+
+    this.newPlanCodesInput.set(tpl.codes);
+    this.newPlanError.set(null);
+
+    const currentName = this.newPlanNameInput().trim();
+    // Auto-populate name if it's default 'Plan X' or matches another template name, or is empty
+    const isDefaultOrTemplateName =
+      !currentName ||
+      /^Plan \d+$/i.test(currentName) ||
+      PLAN_TEMPLATES.some((t) => t.name === currentName);
+
+    if (isDefaultOrTemplateName) {
+      this.newPlanNameInput.set(tpl.name);
+    }
+  }
+
   protected closeNewPlanModal() {
-    this.newPlanDialog()?.nativeElement.close();
+    this.newPlanDialog()?.nativeElement.close?.();
   }
 
   protected createPlanFromCodes() {

@@ -576,6 +576,15 @@
       <h1 id="new-plan-title">New Flight Plan</h1>
       <div class="modal-form">
         <label class="modal-field">
+          <span class="modal-label">Template (Optional)</span>
+          <select class="modal-input modal-select" [value]="selectedTemplate()" (change)="onTemplateSelected($any($event.target).value)">
+            <option value="">-- Custom Route (No Template) --</option>
+            @for (tpl of planTemplates; track tpl.name) {
+              <option [value]="tpl.name">{{ tpl.name }}</option>
+            }
+          </select>
+        </label>
+        <label class="modal-field">
           <span class="modal-label">Plan Name</span>
           <input type="text" maxlength="100" class="modal-input" [value]="newPlanNameInput()" (input)="newPlanNameInput.set($any($event.target).value)" placeholder="e.g. Plan 1" autofocus />
         </label>
