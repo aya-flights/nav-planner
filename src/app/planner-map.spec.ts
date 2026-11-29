@@ -559,4 +559,29 @@ describe('PlannerMap', () => {
     expect(dhDistAfter).toBeCloseTo(dhDistBefore, 0);
     expect(vcpDistAfter).toBeCloseTo(vcpDistBefore, 0);
   });
+
+  it('should render perpendicular midpoint line and 10-degree drift lines on each leg', () => {
+    fixture.componentRef.setInput('waypoints', [
+      { name: 'LLHZ', lat: 32.18, lon: 34.83, altFt: 1000 },
+      { name: 'LLHA', lat: 32.81, lon: 35.04, altFt: 1000 },
+    ]);
+    fixture.detectChanges();
+
+    const legGuidesLayerGroup = (component as any).legGuidesLayerGroup as L.LayerGroup;
+    const guideLines = legGuidesLayerGroup.getLayers().filter(l => l instanceof L.Polyline) as L.Polyline[];
+    expect(guideLines.length).toBe(3); // 1 midpoint perpendicular + 2 drift lines
+
+    // Midpoint perpendicular line: 2px dashed black
+    expect(guideLines[0].options.color).toBe('#000000');
+    expect(guideLines[0].options.weight).toBe(2);
+    expect(guideLines[0].options.dashArray).toBe('4, 4');
+
+    // 10-degree drift lines: 2px dashed purple
+    expect(guideLines[1].options.color).toBe('#9333ea');
+    expect(guideLines[1].options.weight).toBe(2);
+    expect(guideLines[1].options.dashArray).toBe('4, 4');
+    expect(guideLines[2].options.color).toBe('#9333ea');
+    expect(guideLines[2].options.weight).toBe(2);
+    expect(guideLines[2].options.dashArray).toBe('4, 4');
+  });
 });

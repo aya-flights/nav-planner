@@ -102,12 +102,14 @@ describe('App Route Planner Drawer & Tabs', () => {
     // Check descriptors
     const descriptors = Array.from(el.querySelectorAll('.descriptor-label')).map(e => e.textContent?.trim());
     expect(descriptors).toContain('Leg');
+    expect(descriptors).toContain('Midpoint line');
+    expect(descriptors).toContain('10° drift line');
     expect(descriptors).toContain('Leg Info');
     expect(descriptors).not.toContain('Leg connector');
 
     // Check compact single-row controls exist for each descriptor row
     const compactRows = el.querySelectorAll('.compact-line-row');
-    expect(compactRows.length).toBe(2); // Leg, Leg Info
+    expect(compactRows.length).toBe(4); // Leg, Midpoint line, 10° drift line, Leg Info
 
     const tickInput = el.querySelector('#cfg-leg-tick-interval') as HTMLInputElement | null;
     expect(tickInput).toBeTruthy();

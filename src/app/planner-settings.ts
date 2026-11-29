@@ -10,6 +10,12 @@ export interface PlannerSettings {
   routeLineStyle: DashStyle;       // default: 'solid'
   routeLineWidth: number;          // default: 3.5 (px)
   legTickIntervalMin: number;      // default: 1 (min, 0 = disabled)
+  legMidLineColor: string;         // default: '#000000'
+  legMidLineStyle: DashStyle;      // default: 'dashed'
+  legMidLineWidth: number;         // default: 2 (px)
+  legDriftLineColor: string;       // default: '#9333ea'
+  legDriftLineStyle: DashStyle;    // default: 'dashed'
+  legDriftLineWidth: number;       // default: 2 (px)
 
   // Leg Info (Doghouse frame)
   doghouseFrameColor: string;      // default: '#1d4ed8'
@@ -38,6 +44,12 @@ export const DEFAULT_PLANNER_SETTINGS: PlannerSettings = {
   routeLineStyle: 'solid',
   routeLineWidth: 3.5,
   legTickIntervalMin: 1,
+  legMidLineColor: '#000000',
+  legMidLineStyle: 'dashed',
+  legMidLineWidth: 2,
+  legDriftLineColor: '#9333ea',
+  legDriftLineStyle: 'dashed',
+  legDriftLineWidth: 2,
   doghouseFrameColor: '#1d4ed8',
   doghouseFrameStyle: 'solid',
   doghouseFrameWidth: 1.6,
@@ -102,6 +114,12 @@ export function parsePlannerSettings(rawText: string): PlannerSettings {
   if (VALID_DASH_STYLES.has(rec['routeLineStyle'] as DashStyle)) next.routeLineStyle = rec['routeLineStyle'] as DashStyle;
   if (typeof rec['routeLineWidth'] === 'number' && Number.isFinite(rec['routeLineWidth'])) next.routeLineWidth = rec['routeLineWidth'];
   if (typeof rec['legTickIntervalMin'] === 'number' && Number.isFinite(rec['legTickIntervalMin'])) next.legTickIntervalMin = rec['legTickIntervalMin'];
+  if (typeof rec['legMidLineColor'] === 'string') next.legMidLineColor = rec['legMidLineColor'];
+  if (VALID_DASH_STYLES.has(rec['legMidLineStyle'] as DashStyle)) next.legMidLineStyle = rec['legMidLineStyle'] as DashStyle;
+  if (typeof rec['legMidLineWidth'] === 'number' && Number.isFinite(rec['legMidLineWidth'])) next.legMidLineWidth = rec['legMidLineWidth'];
+  if (typeof rec['legDriftLineColor'] === 'string') next.legDriftLineColor = rec['legDriftLineColor'];
+  if (VALID_DASH_STYLES.has(rec['legDriftLineStyle'] as DashStyle)) next.legDriftLineStyle = rec['legDriftLineStyle'] as DashStyle;
+  if (typeof rec['legDriftLineWidth'] === 'number' && Number.isFinite(rec['legDriftLineWidth'])) next.legDriftLineWidth = rec['legDriftLineWidth'];
 
   if (typeof rec['doghouseFrameColor'] === 'string') next.doghouseFrameColor = rec['doghouseFrameColor'];
   if (VALID_DASH_STYLES.has(rec['doghouseFrameStyle'] as DashStyle)) next.doghouseFrameStyle = rec['doghouseFrameStyle'] as DashStyle;

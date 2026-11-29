@@ -371,6 +371,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
   private vcpLayerGroup = L.layerGroup();
   private wpDataBoxLayerGroup = L.layerGroup();
   private legTicksLayerGroup = L.layerGroup();
+  private legGuidesLayerGroup = L.layerGroup();
   private wpDataBoxPositions = new Map<string, L.LatLng>();
   private wpDataBoxOffsets = new Map<string, { x: number; y: number }>();
   private wpDataBoxRotations = new Map<string, number>();
@@ -534,6 +535,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
     if (this.showNavDoghouses()) initialLayers.push(this.doghouseLayerGroup);
     if (this.showWaypointDataBoxes()) initialLayers.push(this.wpDataBoxLayerGroup);
     initialLayers.push(this.legTicksLayerGroup);
+    initialLayers.push(this.legGuidesLayerGroup);
     if (this.showVisualCheckPoints()) initialLayers.push(this.vcpLayerGroup);
 
     this.map = L.map(el, {
@@ -585,6 +587,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
       });
 
       this.renderLegTicks();
+      this.renderLegGuides();
     });
 
     // Build the CVFR points and routes layers
@@ -890,8 +893,9 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
       }).addTo(this.map);
     }
 
-    // Render 1-minute leg ticks along the route
+    // Render 1-minute leg ticks and midpoint/10° drift guides along the route
     this.renderLegTicks();
+    this.renderLegGuides();
 
     // 2. Clear previous markers and databoxes
     this.wpMarkers.forEach(m => m.remove());
@@ -1610,6 +1614,83 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
         });
         this.legTicksLayerGroup.addLayer(labelMarker);
       }
+    }
+  }
+
+  private renderLegGuides(): void {
+    if (!this.map) return;
+    this.legGuidesLayerGroup.clearLayers();
+
+    const wps = this.waypoints();
+    if (wps.length < 2) return;
+
+    const cfg = this.settings();
+    const midColor = cfg?.legMidLineColor || '#000000';
+    const midWeight = cfg?.legMidLineWidth ?? 2;
+    const midDash = this.getDashArray(cfg?.legMidLineStyle || 'dashed');
+
+    const driftColor = cfg?.legDriftLineColor || '#9333ea';
+    const driftWeight = cfg?.legDriftLineWidth ?? 2;
+    const driftDash = this.getDashArray(cfg?.legDriftLineStyle || 'dashed');
+
+    const tan10 = Math.tan((10 * Math.PI) / 180);
+
+    for (let i = 0; i < wps.length - 1; i++) {
+      const p1 = wps[i];
+      const p2 = wps[i + 1];
+      const ll1 = L.latLng(p1.lat, p1.lon);
+      const ll2 = L.latLng(p2.lat, p2.lon);
+
+      const pt1 = this.map.latLngToLayerPoint(ll1);
+      const pt2 = this.map.latLngToLayerPoint(ll2);
+      const dx = pt2.x - pt1.x;
+      const dy = pt2.y - pt1.y;
+      const len = Math.hypot(dx, dy);
+      if (len <= 1) continue;
+
+      const nx = -dy / len;
+      const ny = dx / len;
+      const midPt = L.point((pt1.x + pt2.x) / 2, (pt1.y + pt2.y) / 2);
+      const driftOffsetPx = (len / 2) * tan10;
+
+      const midRightPt = midPt.add([nx * driftOffsetPx, ny * driftOffsetPx]);
+      const midLeftPt = midPt.subtract([nx * driftOffsetPx, ny * driftOffsetPx]);
+
+      const midRightLl = this.map.layerPointToLatLng(midRightPt);
+      const midLeftLl = this.map.layerPointToLatLng(midLeftPt);
+
+      // Perpendicular line at leg midpoint
+      this.legGuidesLayerGroup.addLayer(
+        L.polyline([midLeftLl, midRightLl], {
+          color: midColor,
+          weight: midWeight,
+          dashArray: midDash,
+          opacity: 0.85,
+          interactive: false,
+        })
+      );
+
+      // 10-degree drift line from start waypoint to midpoint line (one side)
+      this.legGuidesLayerGroup.addLayer(
+        L.polyline([ll1, midRightLl], {
+          color: driftColor,
+          weight: driftWeight,
+          dashArray: driftDash,
+          opacity: 0.85,
+          interactive: false,
+        })
+      );
+
+      // Opposite 10-degree drift line from end waypoint back to midpoint line
+      this.legGuidesLayerGroup.addLayer(
+        L.polyline([ll2, midRightLl], {
+          color: driftColor,
+          weight: driftWeight,
+          dashArray: driftDash,
+          opacity: 0.85,
+          interactive: false,
+        })
+      );
     }
   }
 
