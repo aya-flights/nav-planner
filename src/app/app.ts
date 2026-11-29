@@ -27,7 +27,7 @@ import {
 } from './planner-settings';
 import {
   DEFAULT_SPEEDS, DEFAULT_WIND, DEFAULT_MAG_VAR_DEG, FlightState, Speeds, Wind,
-  buildTrajectory, describeApproach, describeLegs, distanceM, sampleAt,
+  bearing, buildTrajectory, describeApproach, describeLegs, distanceM, sampleAt,
 } from './flight';
 import {
   AIRPORTS, CLIMB_RANGE, CRUISE_RANGE, WIND_KT_RANGE, MAG_VAR_RANGE, VisualCheckPoint, Waypoint,
@@ -37,6 +37,7 @@ import {
 const FT = 3.28084;
 const EYE_M = 1.5;
 const WAYPOINT_LEAD_S = 80; // flight seconds before arrival that a waypoint appears
+const VCP_LEAD_S = 120; // flight seconds (2 minutes) before arrival that a visual checkpoint appears
 // Base look direction per view; front pitch is the pilot's sightline over the nose (tall pilot sees more terrain).
 const VIEWS = { left: { yaw: -45, pitch: -15 }, front: { yaw: 0, pitch: -8 }, low: { yaw: 0, pitch: -8 }, right: { yaw: 45, pitch: -15 } };
 export type View = keyof typeof VIEWS;
@@ -342,6 +343,7 @@ export class App implements AfterViewInit, OnDestroy {
   }
   private lastFrame = performance.now();
   private wpEntities: Entity[] = [];
+  private vcpEntities: Entity[] = [];
   private dragWpIdx: number | null = null;
   private dragStartWps: Waypoint[] | null = null;
   private lastWpInteractMs = 0;
@@ -543,6 +545,13 @@ export class App implements AfterViewInit, OnDestroy {
       const show = i === s.next && showNext;
       if (e.show !== show) e.show = show;
     });
+    // In flight, show visual checkpoints from VCP_LEAD_S (2 minutes) before reaching them until passed.
+    const vcps = this.visualCheckPoints();
+    this.vcpEntities.forEach((e, i) => {
+      const vcp = vcps[i];
+      const show = !!vcp && this.shouldShowVcpInFlight(s, vcp);
+      if (e.show !== show) e.show = show;
+    });
     // Looking sideways, aircraft roll shows up as view pitch and aircraft pitch as view roll.
     const yaw = VIEWS[this.view()].yaw + this.look.yaw, y = CMath.toRadians(yaw);
     this.viewer.camera.setView({
@@ -573,9 +582,54 @@ export class App implements AfterViewInit, OnDestroy {
         pixelOffset: new Cartesian2(0, -12), disableDepthTestDistance: Infinity,
       },
     }));
+    this.vcpEntities = this.visualCheckPoints().map((vcp) => v.entities.add({
+      show: false,
+      position: Cartesian3.fromDegrees(vcp.lon, vcp.lat),
+      point: {
+        heightReference: HeightReference.CLAMP_TO_GROUND,
+        pixelSize: 12,
+        color: Color.fromCssColorString('#f97316'),
+        outlineColor: Color.BLACK,
+        outlineWidth: 2,
+        disableDepthTestDistance: Infinity,
+      },
+      billboard: {
+        heightReference: HeightReference.CLAMP_TO_GROUND,
+        image: this.buildVcpBillboardSvg(vcp),
+        verticalOrigin: VerticalOrigin.BOTTOM,
+        pixelOffset: new Cartesian2(0, -10),
+        disableDepthTestDistance: Infinity,
+      },
+    }));
     if (pos.length > 1 && this.mode() === 'plan') { // route lines only while planning
       v.entities.add({ polyline: { positions: pos, width: 2, clampToGround: true, material: Color.YELLOW.withAlpha(0.5) } });
     }
+  }
+
+  protected shouldShowVcpInFlight(s: FlightState, vcp: VisualCheckPoint): boolean {
+    const distM = distanceM(s.lat, s.lon, vcp.lat, vcp.lon);
+    const timeToVcpSec = distM / (Math.max(1, s.gsKt) * 0.514444);
+    if (timeToVcpSec > VCP_LEAD_S) return false;
+    const brg = bearing(s.lat, s.lon, vcp.lat, vcp.lon);
+    const ahead = Math.cos(CMath.toRadians(brg - s.heading)) > 0;
+    return ahead || distM < 150;
+  }
+
+  protected buildVcpBillboardSvg(vcp: VisualCheckPoint): string {
+    const esc = (str: string) => str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const title = vcp.eta ? `${vcp.name} (${vcp.eta})` : vcp.name;
+    const boxW = Math.max(72, Math.min(220, title.length * 8 + 20));
+    const boxH = 26;
+    const arrowH = 18;
+    const totalH = boxH + arrowH;
+    const cx = boxW / 2;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${boxW}" height="${totalH}" viewBox="0 0 ${boxW} ${totalH}">`
+      + `<rect x="1" y="1" width="${boxW - 2}" height="${boxH - 2}" rx="5" fill="#0f172a" fill-opacity="0.9" stroke="#f97316" stroke-width="2"/>`
+      + `<text x="${cx}" y="17" text-anchor="middle" fill="#ffffff" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600">${esc(title)}</text>`
+      + `<line x1="${cx}" y1="${boxH}" x2="${cx}" y2="${totalH - 5}" stroke="#f97316" stroke-width="2.5"/>`
+      + `<polygon points="${cx - 5},${totalH - 7} ${cx + 5},${totalH - 7} ${cx},${totalH}" fill="#f97316"/>`
+      + `</svg>`;
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   }
 
   private async refreshTerrainProfile() {

@@ -747,4 +747,27 @@ describe('App Route Planner Drawer & Tabs', () => {
     const layerLabels = Array.from(el.querySelectorAll('.layer-options .check-label span')).map((s) => s.textContent?.trim());
     expect(layerLabels).toContain('Visual Checkpoints');
   });
+
+  it('should show simulator VCP 2 minutes before arrival with framed label and downward arrow SVG', () => {
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance;
+
+    const vcp = { name: 'Water Tower', lat: 32.22, lon: 34.83, eta: '02:00' };
+    // At 100 kt (~51.4 m/s), 1 minute (~3086m) south of VCP heading North -> visible (< 120s)
+    const stateNear = { lat: 32.192, lon: 34.83, altFt: 1500, heading: 0, gsKt: 100, pitch: 0, roll: 0, t: 60, next: 1, legEtaSec: 0 };
+    expect((app as any).shouldShowVcpInFlight(stateNear, vcp)).toBe(true);
+
+    // Far away (> 2 minutes) -> hidden
+    const stateFar = { ...stateNear, lat: 32.05 };
+    expect((app as any).shouldShowVcpInFlight(stateFar, vcp)).toBe(false);
+
+    // Passed (heading North, aircraft is north of VCP) -> hidden
+    const statePassed = { ...stateNear, lat: 32.24 };
+    expect((app as any).shouldShowVcpInFlight(statePassed, vcp)).toBe(false);
+
+    const svgUrl = decodeURIComponent((app as any).buildVcpBillboardSvg(vcp));
+    expect(svgUrl).toContain('<rect');
+    expect(svgUrl).toContain('Water Tower (02:00)');
+    expect(svgUrl).toContain('<polygon');
+  });
 });
