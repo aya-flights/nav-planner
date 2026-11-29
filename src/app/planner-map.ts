@@ -7,6 +7,7 @@ import { isAirportWaypoint, VisualCheckPoint, Waypoint } from './route';
 import { bearing, describeLegs, LegSummary } from './flight';
 import { CvfrReportingPoint, CvfrRoute, ISRAEL_CVFR_POINTS, ISRAEL_CVFR_ROUTES } from './cvfr-points';
 import { DashStyle, DEFAULT_PLANNER_SETTINGS, PlannerSettings } from './planner-settings';
+import { environment } from '../environments/environment';
 
 export interface RouteEditEvent {
   type: 'add' | 'drag' | 'remove';
@@ -387,8 +388,8 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
   private cvfrLayerGroup = L.layerGroup();
   private cvfrRoutesLayerGroup = L.layerGroup();
   private doghouseLayerGroup = L.layerGroup();
-  private baseLayersMap: Record<string, L.TileLayer> = {};
-  private currentBaseLayer?: L.TileLayer;
+  private baseLayersMap: Record<string, L.Layer> = {};
+  private currentBaseLayer?: L.Layer;
   private doghousePositions = new Map<string, L.LatLng>();
   private doghouseOffsets = new Map<string, { x: number; y: number }>();
   private doghouseRotations = new Map<string, number>();
@@ -525,11 +526,37 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
       attribution: '&copy; Google Maps',
     });
 
+    const azureKey = (environment as any).azureMapsKey || '';
+    const azureTileUrl = (tilesetId: string) =>
+      `https://atlas.microsoft.com/map/tile?api-version=2024-04-01&tilesetId=${tilesetId}&zoom={z}&x={x}&y={y}&subscription-key=${azureKey}`;
+
+    const azureSatellite = L.tileLayer(azureTileUrl('microsoft.imagery'), {
+      maxZoom: 19,
+      attribution: '&copy; Microsoft Azure Maps',
+    });
+    const azureRoad = L.tileLayer(azureTileUrl('microsoft.base.road'), {
+      maxZoom: 19,
+      attribution: '&copy; Microsoft Azure Maps',
+    });
+    const azureHybrid = L.layerGroup([
+      L.tileLayer(azureTileUrl('microsoft.imagery'), {
+        maxZoom: 19,
+        attribution: '&copy; Microsoft Azure Maps',
+      }),
+      L.tileLayer(azureTileUrl('microsoft.base.hybrid.road'), {
+        maxZoom: 19,
+        attribution: '&copy; Microsoft Azure Maps',
+      }),
+    ]);
+
     this.baseLayersMap = {
       'Google Terrain': googleTerrainWithLabels,
       'Google Satellite': googleSatelliteNoLabels,
       'Google Maps': googleRoadmap,
       'Google Hybrid': googleHybrid,
+      'Azure Satellite': azureSatellite,
+      'Azure Hybrid': azureHybrid,
+      'Azure Road': azureRoad,
       'OpenStreetMap': osmLayer,
     };
 

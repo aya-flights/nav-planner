@@ -196,6 +196,9 @@ export class App implements AfterViewInit, OnDestroy {
     'Google Satellite',
     'Google Hybrid',
     'Google Maps',
+    'Azure Satellite',
+    'Azure Hybrid',
+    'Azure Road',
     'OpenStreetMap',
   ];
   private readonly initialLayers = loadLayerSettings();
@@ -321,12 +324,13 @@ export class App implements AfterViewInit, OnDestroy {
   private look = { yaw: 0, pitch: 0, dragging: false };
   protected readonly lookOffset = signal(false);
   protected readonly view = signal<View>('front');
-  protected readonly windowView = signal<'3d' | '2d' | 'map'>('3d');
+  protected readonly windowView = signal<'3d' | '2d' | 'azure' | 'map'>('3d');
 
   private prevViewBeforeMap: View = 'front';
   private google3dTileset?: Cesium3DTileset;
   private osmBuildingsTileset?: Cesium3DTileset;
   private google2dLayer?: ImageryLayer;
+  private azure2dLayer?: ImageryLayer;
 
   protected toggleWindowView() {
     const cur = this.windowView();
@@ -334,6 +338,9 @@ export class App implements AfterViewInit, OnDestroy {
       this.windowView.set('2d');
       this.applySimulatorMapMode();
     } else if (cur === '2d') {
+      this.windowView.set('azure');
+      this.applySimulatorMapMode();
+    } else if (cur === 'azure') {
       this.prevViewBeforeMap = this.view();
       this.windowView.set('map');
       this.view.set('low');
@@ -347,18 +354,22 @@ export class App implements AfterViewInit, OnDestroy {
   private applySimulatorMapMode() {
     const v = this.viewer;
     if (!v) return;
-    const is2d = this.windowView() === '2d';
+    const mode = this.windowView();
+    const isGlobeMode = mode === '2d' || mode === 'azure';
     if (this.google3dTileset) {
-      this.google3dTileset.show = !is2d;
-      v.scene.globe.show = is2d;
+      this.google3dTileset.show = !isGlobeMode;
+      v.scene.globe.show = isGlobeMode;
     } else {
       v.scene.globe.show = true;
     }
     if (this.osmBuildingsTileset) {
-      this.osmBuildingsTileset.show = is2d || !this.google3dTileset;
+      this.osmBuildingsTileset.show = isGlobeMode || !this.google3dTileset;
     }
     if (this.google2dLayer) {
-      this.google2dLayer.show = is2d;
+      this.google2dLayer.show = mode === '2d';
+    }
+    if (this.azure2dLayer) {
+      this.azure2dLayer.show = mode === 'azure';
     }
   }
 
@@ -391,6 +402,17 @@ export class App implements AfterViewInit, OnDestroy {
       })
     );
     this.google2dLayer.show = this.windowView() === '2d';
+
+    const azureKey = (environment as any).azureMapsKey || '';
+    if (azureKey) {
+      this.azure2dLayer = v.imageryLayers.addImageryProvider(
+        new UrlTemplateImageryProvider({
+          url: `https://atlas.microsoft.com/map/tile?api-version=2024-04-01&tilesetId=microsoft.imagery&zoom={z}&x={x}&y={y}&subscription-key=${azureKey}`,
+          maximumLevel: 19,
+        })
+      );
+      this.azure2dLayer.show = this.windowView() === 'azure';
+    }
 
     if (this.hasToken) {
       createGooglePhotorealistic3DTileset()
