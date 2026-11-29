@@ -831,7 +831,7 @@
       <div class="visually-hidden" role="alert">Terrain clearance warning</div>
     }
 
-    <div class="controls" [class.below-banner]="!hasToken">
+    <div class="controls" [class.below-banner]="!hasToken" (click)="blurSimulatorControl($event)" (change)="blurSimulatorControl($event)">
       <button type="button" (click)="playing.set(!playing())" [attr.aria-label]="playing() ? 'Pause' : 'Play'">{{ playing() ? '❚❚' : '▶' }}</button>
       @for (r of rates; track r) {
         <button type="button" [class.on]="rate() === r" (click)="rate.set(r)">{{ r }}×</button>

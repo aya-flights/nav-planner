@@ -787,4 +787,22 @@ describe('App Route Planner Drawer & Tabs', () => {
     (app as any).toggleWindowView();
     expect((app as any).windowView()).toBe('sim');
   });
+
+  it('should not trap focus in simulator upper controls so ArrowDown works', () => {
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance;
+    const el = fixture.nativeElement as HTMLElement;
+
+    (app as any).mode.set('fly');
+    fixture.detectChanges();
+
+    const rangeInput = el.querySelector('.controls input[type="range"]') as HTMLInputElement;
+    expect(rangeInput).toBeTruthy();
+
+    // Even if range input is the event target, ArrowDown triggers low cockpit view
+    const keyEvent = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true });
+    Object.defineProperty(keyEvent, 'target', { value: rangeInput });
+    (app as any).onKey(keyEvent);
+    expect((app as any).view()).toBe('low');
+  });
 });

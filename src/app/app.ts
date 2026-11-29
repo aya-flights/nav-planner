@@ -1461,10 +1461,20 @@ export class App implements AfterViewInit, OnDestroy {
     this.simT.set(t);
   }
 
+  protected blurSimulatorControl(e: Event) {
+    const target = e.target as HTMLElement | null;
+    if (!target) return;
+    if (target.tagName === 'INPUT' || (e instanceof MouseEvent && e.detail > 0)) {
+      target.blur();
+    }
+  }
+
   @HostListener('document:keydown', ['$event'])
   onKey(e: KeyboardEvent) {
-    const tag = (e.target as HTMLElement).tagName;
-    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+    const target = e.target as HTMLElement | null;
+    const tag = target?.tagName;
+    const isRangeInControls = tag === 'INPUT' && (target as HTMLInputElement).type === 'range' && !!target?.closest('.controls');
+    if ((tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') && !isRangeInControls) return;
     if (this.mode() === 'plan' && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
       e.preventDefault();
       this.undo();
@@ -1473,8 +1483,8 @@ export class App implements AfterViewInit, OnDestroy {
     if (this.mode() !== 'fly') return;
     if (e.key === ' ') { e.preventDefault(); this.playing.update((p) => !p); }
     if (e.key === 'c' || e.key === 'C') this.setView('front');
-    if (e.key === 'ArrowLeft') this.setView(this.view() === 'right' ? 'front' : 'left');
-    if (e.key === 'ArrowRight') this.setView(this.view() === 'left' ? 'front' : 'right');
+    if (e.key === 'ArrowLeft') { e.preventDefault(); this.setView(this.view() === 'right' ? 'front' : 'left'); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); this.setView(this.view() === 'left' ? 'front' : 'right'); }
     if (e.key === 'Escape') this.plan();
     // Hold ↓ for the low cockpit view; ignore key auto-repeat so the look offset isn't reset every repeat.
     if (e.key === 'ArrowDown') { e.preventDefault(); if (!e.repeat) this.setView('low'); }
