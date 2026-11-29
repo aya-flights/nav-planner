@@ -325,6 +325,7 @@ export class App implements AfterViewInit, OnDestroy {
 
   private prevViewBeforeMap: View = 'front';
   private google3dTileset?: Cesium3DTileset;
+  private osmBuildingsTileset?: Cesium3DTileset;
   private google2dLayer?: ImageryLayer;
 
   protected toggleWindowView() {
@@ -352,6 +353,9 @@ export class App implements AfterViewInit, OnDestroy {
       v.scene.globe.show = is2d;
     } else {
       v.scene.globe.show = true;
+    }
+    if (this.osmBuildingsTileset) {
+      this.osmBuildingsTileset.show = is2d || !this.google3dTileset;
     }
     if (this.google2dLayer) {
       this.google2dLayer.show = is2d;
@@ -382,7 +386,7 @@ export class App implements AfterViewInit, OnDestroy {
     }));
     this.google2dLayer = v.imageryLayers.addImageryProvider(
       new UrlTemplateImageryProvider({
-        url: 'https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}',
+        url: 'https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}',
         maximumLevel: 20,
       })
     );
@@ -396,8 +400,15 @@ export class App implements AfterViewInit, OnDestroy {
           this.applySimulatorMapMode();
         })
         .catch(() => {
-          createOsmBuildingsAsync().then((b) => v.scene.primitives.add(b)).catch(() => {});
+          this.applySimulatorMapMode();
         });
+      createOsmBuildingsAsync()
+        .then((b) => {
+          this.osmBuildingsTileset = b;
+          v.scene.primitives.add(b);
+          this.applySimulatorMapMode();
+        })
+        .catch(() => {});
     }
     v.scene.globe.enableLighting = true;
     v.scene.globe.depthTestAgainstTerrain = true;
