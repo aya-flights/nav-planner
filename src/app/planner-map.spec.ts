@@ -660,5 +660,20 @@ describe('PlannerMap', () => {
     map.fire('zoomend');
     fixture.detectChanges();
     expect(badge?.textContent).toContain('Zoom: 14');
+
+    // Toggle Fix Zoom button: disables mouse zoom while keeping +/- zoom controls visible
+    const toggleBtn = badge?.querySelector('.zoom-lock-btn') as HTMLButtonElement | null;
+    expect(toggleBtn?.textContent?.trim()).toBe('Fix Zoom');
+    toggleBtn?.click();
+    fixture.detectChanges();
+    expect(toggleBtn?.textContent?.trim()).toBe('Release Zoom');
+    expect(map.scrollWheelZoom.enabled()).toBe(false);
+    expect(map.doubleClickZoom.enabled()).toBe(false);
+    expect((component as any).zoomControl.getContainer().style.display).toBe('');
+
+    toggleBtn?.click();
+    fixture.detectChanges();
+    expect(toggleBtn?.textContent?.trim()).toBe('Fix Zoom');
+    expect(map.scrollWheelZoom.enabled()).toBe(true);
   });
 });

@@ -21,8 +21,11 @@ export interface RouteEditEvent {
   standalone: true,
   template: `
     <div #mapContainer class="planner-map-container"></div>
-    <div class="map-zoom-alt-badge" aria-live="polite">
-      Zoom: {{ zoomLevel() }} · Alt: {{ viewAltFt().toLocaleString() }} ft AGL
+    <div class="map-zoom-alt-badge" aria-live="polite" (mousedown)="$event.stopPropagation()" (click)="$event.stopPropagation()">
+      <span>Zoom: {{ zoomLevel() }} · Alt: {{ viewAltFt().toLocaleString() }} ft AGL</span>
+      <button type="button" class="zoom-lock-btn" [class.locked]="zoomFixedByBadge()" (click)="toggleZoomFix($event)" [title]="zoomFixedByBadge() ? 'Release mouse zoom' : 'Fix zoom (allow only +/- buttons)'">
+        {{ zoomFixedByBadge() ? 'Release Zoom' : 'Fix Zoom' }}
+      </button>
     </div>
   `,
   styles: [`
@@ -53,7 +56,25 @@ export interface RouteEditEvent {
       font-weight: 500;
       font-variant-numeric: tabular-nums;
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
-      pointer-events: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      pointer-events: auto;
+    }
+    .zoom-lock-btn {
+      background: #2b2e34;
+      color: #e2e8f0;
+      border: 1px solid #555;
+      border-radius: 4px;
+      padding: 2px 7px;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .zoom-lock-btn.locked {
+      background: #2a6fdb;
+      border-color: #2a6fdb;
+      color: #ffffff;
     }
     :host ::ng-deep .leaflet-control-layers {
       background: rgba(20, 24, 30, 0.92) !important;
@@ -387,6 +408,13 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
 
   protected readonly zoomLevel = signal(10);
   protected readonly viewAltFt = signal(0);
+  protected readonly zoomFixedByBadge = signal(false);
+
+  protected toggleZoomFix(e: Event): void {
+    e.stopPropagation();
+    this.zoomFixedByBadge.update((v) => !v);
+    this.updateMapZoomLock();
+  }
 
   private readonly mapContainer = viewChild.required<ElementRef<HTMLDivElement>>('mapContainer');
   private map?: L.Map;
@@ -1820,8 +1848,9 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
 
   private updateMapZoomLock(): void {
     if (!this.map) return;
-    const fixed = this.mapFixed();
-    if (fixed) {
+    const hideControls = this.mapFixed();
+    const lockMouseZoom = hideControls || this.zoomFixedByBadge();
+    if (lockMouseZoom) {
       this.map.scrollWheelZoom.disable();
       this.map.doubleClickZoom.disable();
       this.map.touchZoom.disable();
@@ -1836,7 +1865,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
     }
     const zoomEl = this.zoomControl?.getContainer();
     if (zoomEl) {
-      zoomEl.style.display = fixed ? 'none' : '';
+      zoomEl.style.display = hideControls ? 'none' : '';
     }
   }
 
