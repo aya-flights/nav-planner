@@ -14,6 +14,7 @@
       [settings]="plannerSettings()"
       [readOnly]="readOnly()"
       [hasActivePlan]="hasActivePlan()"
+      [baseLayerOptions]="baseLayerOptions"
       [activeBaseLayer]="activeBaseLayer()"
       [showIsraelCvfrPoints]="showIsraelCvfrPoints()"
       [showIsraelCvfrRoutes]="showIsraelCvfrRoutes()"
@@ -31,6 +32,8 @@
       (wpDataBoxChanged)="onWpDataBoxChanged($event)"
       (atcSwitchRequested)="onAtcSwitchRequested($event)"
       (atcSwitchChanged)="onAtcSwitchChanged($event)"
+      (baseLayerChanged)="setBaseLayer($event)"
+      (overlayLayerChanged)="setOverlayLayer($event.key, $event.value)"
       (printModeClosed)="printMode.set(false)"
     />
   }
@@ -58,7 +61,6 @@
             <button type="button" class="tab-btn" [class.active]="activeTab() === 'plans'" role="tab" [attr.aria-selected]="activeTab() === 'plans'" (click)="activeTab.set('plans')">Plans</button>
             <button type="button" class="tab-btn" [class.active]="activeTab() === 'route'" role="tab" [attr.aria-selected]="activeTab() === 'route'" (click)="activeTab.set('route')">Route</button>
             <button type="button" class="tab-btn" [class.active]="activeTab() === 'radio'" role="tab" [attr.aria-selected]="activeTab() === 'radio'" (click)="activeTab.set('radio')">Radio</button>
-            <button type="button" class="tab-btn" [class.active]="activeTab() === 'layers'" role="tab" [attr.aria-selected]="activeTab() === 'layers'" (click)="activeTab.set('layers')">Layers</button>
             <button type="button" class="tab-btn" [class.active]="activeTab() === 'info'" role="tab" [attr.aria-selected]="activeTab() === 'info'" (click)="activeTab.set('info')">Info</button>
             <button type="button" class="tab-btn" [class.active]="activeTab() === 'settings'" role="tab" [attr.aria-selected]="activeTab() === 'settings'" (click)="activeTab.set('settings')">Settings</button>
           </nav>
@@ -470,49 +472,6 @@
                       }
                     </tbody>
                   </table>
-                </div>
-              </div>
-            </div>
-          }
-
-          <!-- TAB 2: LAYERS -->
-          @if (activeTab() === 'layers') {
-            <div class="tab-pane">
-              <div class="settings-group">
-                <div class="group-title">Base Maps</div>
-                <div class="layer-options">
-                  @for (opt of baseLayerOptions; track opt) {
-                    <label class="radio-label">
-                      <input type="radio" name="baseLayer" [value]="opt" [checked]="activeBaseLayer() === opt" (change)="setBaseLayer(opt)" />
-                      <span>{{ opt }}</span>
-                    </label>
-                  }
-                </div>
-              </div>
-
-              <div class="settings-group">
-                <div class="group-title">Overlays</div>
-                <div class="layer-options">
-                  <label class="check-label">
-                    <input type="checkbox" [checked]="showIsraelCvfrPoints()" (change)="setOverlayLayer('showIsraelCvfrPoints', $any($event.target).checked)" />
-                    <span>Israel CVFR Points</span>
-                  </label>
-                  <label class="check-label">
-                    <input type="checkbox" [checked]="showIsraelCvfrRoutes()" (change)="setOverlayLayer('showIsraelCvfrRoutes', $any($event.target).checked)" />
-                    <span>Israel CVFR Routes</span>
-                  </label>
-                  <label class="check-label">
-                    <input type="checkbox" [checked]="showNavDoghouses()" (change)="setOverlayLayer('showNavDoghouses', $any($event.target).checked)" />
-                    <span>Navigation Doghouses</span>
-                  </label>
-                  <label class="check-label">
-                    <input type="checkbox" [checked]="showWaypointDataBoxes()" (change)="setOverlayLayer('showWaypointDataBoxes', $any($event.target).checked)" />
-                    <span>Waypoint Data Box</span>
-                  </label>
-                  <label class="check-label">
-                    <input type="checkbox" [checked]="showVisualCheckPoints()" (change)="setOverlayLayer('showVisualCheckPoints', $any($event.target).checked)" />
-                    <span>Visual Checkpoints</span>
-                  </label>
                 </div>
               </div>
             </div>

@@ -44,11 +44,66 @@ export type PrintPreset = 'a4-landscape' | 'a4-portrait' | 'a3-landscape' | 'a3-
         </div>
       </div>
     </div>
-    <div class="map-zoom-alt-badge" aria-live="polite" (mousedown)="$event.stopPropagation()" (click)="$event.stopPropagation()">
+    <div class="map-zoom-alt-badge" [class.no-zoom-ctrl]="mapFixed()" aria-live="polite" (mousedown)="$event.stopPropagation()" (click)="$event.stopPropagation()">
       <span>Zoom: {{ zoomLevel() }} · Alt: {{ viewAltFt().toLocaleString() }} ft AGL</span>
       <button type="button" class="zoom-lock-btn" [class.locked]="zoomFixedByBadge()" (click)="toggleZoomFix($event)" [title]="zoomFixedByBadge() ? 'Release mouse zoom' : 'Fix zoom (allow only +/- buttons)'">
-        {{ zoomFixedByBadge() ? 'Release Zoom' : 'Fix Zoom' }}
+        @if (zoomFixedByBadge()) {
+          <svg class="btn-icon" viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true">
+            <path d="M11 1a2 2 0 0 0-2 2v4a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h5V3a3 3 0 0 1 6 0v4a.5.5 0 0 1-1 0V3a2 2 0 0 0-2-2z"/>
+          </svg>
+        } @else {
+          <svg class="btn-icon" viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true">
+            <path d="M8 1a2 2 0 0 1 2 2v4H6V3a2 2 0 0 1 2-2zm3 6V3a3 3 0 0 0-6 0v4a2 2 0 0 0-2 2v5a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z"/>
+          </svg>
+        }
+        <span>{{ zoomFixedByBadge() ? 'Release Zoom' : 'Freez Zoom' }}</span>
       </button>
+      <button type="button" class="zoom-lock-btn layers-toggle-btn" (click)="toggleLayersMenu($event)" [attr.aria-expanded]="layersMenuOpen()" title="Map Base Layers & Overlays">
+        <svg class="btn-icon" viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true">
+          <path d="M8.235 1.559a.5.5 0 0 0-.47 0l-7.5 4a.5.5 0 0 0 0 .882L3.188 8 .264 9.559a.5.5 0 0 0 0 .882l7.5 4a.5.5 0 0 0 .47 0l7.5-4a.5.5 0 0 0 0-.882L12.813 8l2.922-1.559a.5.5 0 0 0 0-.882l-7.5-4zm3.515 7.008L14.438 10 8 13.433 1.562 10 4.25 8.567l3.515 1.874a.5.5 0 0 0 .47 0l3.515-1.874zM8 9.433 1.562 6 8 2.567 14.438 6 8 9.433z"/>
+        </svg>
+        <span>Layers</span>
+      </button>
+      @if (layersMenuOpen()) {
+        <div class="layers-popup" role="dialog" aria-label="Map Layers">
+          <div class="layers-popup-group">
+            <div class="layers-popup-title">Base Maps</div>
+            <div class="layers-popup-options">
+              @for (opt of baseLayerOptions(); track opt) {
+                <label class="layers-popup-option">
+                  <input type="radio" name="mapBaseLayer" [value]="opt" [checked]="activeBaseLayer() === opt" (change)="baseLayerChanged.emit(opt)" />
+                  <span>{{ opt }}</span>
+                </label>
+              }
+            </div>
+          </div>
+          <div class="layers-popup-group">
+            <div class="layers-popup-title">Overlays</div>
+            <div class="layers-popup-options">
+              <label class="layers-popup-option">
+                <input type="checkbox" [checked]="showIsraelCvfrPoints()" (change)="overlayLayerChanged.emit({ key: 'showIsraelCvfrPoints', value: $any($event.target).checked })" />
+                <span>Israel CVFR Points</span>
+              </label>
+              <label class="layers-popup-option">
+                <input type="checkbox" [checked]="showIsraelCvfrRoutes()" (change)="overlayLayerChanged.emit({ key: 'showIsraelCvfrRoutes', value: $any($event.target).checked })" />
+                <span>Israel CVFR Routes</span>
+              </label>
+              <label class="layers-popup-option">
+                <input type="checkbox" [checked]="showNavDoghouses()" (change)="overlayLayerChanged.emit({ key: 'showNavDoghouses', value: $any($event.target).checked })" />
+                <span>Navigation Doghouses</span>
+              </label>
+              <label class="layers-popup-option">
+                <input type="checkbox" [checked]="showWaypointDataBoxes()" (change)="overlayLayerChanged.emit({ key: 'showWaypointDataBoxes', value: $any($event.target).checked })" />
+                <span>Waypoint Data Box</span>
+              </label>
+              <label class="layers-popup-option">
+                <input type="checkbox" [checked]="showVisualCheckPoints()" (change)="overlayLayerChanged.emit({ key: 'showVisualCheckPoints', value: $any($event.target).checked })" />
+                <span>Visual Checkpoints</span>
+              </label>
+            </div>
+          </div>
+        </div>
+      }
     </div>
 
     @if (printMode()) {
@@ -250,8 +305,8 @@ export type PrintPreset = 'a4-landscape' | 'a4-portrait' | 'a3-landscape' | 'a3-
     }
     .map-zoom-alt-badge {
       position: absolute;
-      bottom: 16px;
-      right: 10px;
+      top: 10px;
+      right: 52px;
       z-index: 500;
       background: #1c1f24;
       color: #ffffff;
@@ -267,20 +322,79 @@ export type PrintPreset = 'a4-landscape' | 'a4-portrait' | 'a3-landscape' | 'a3-
       gap: 8px;
       pointer-events: auto;
     }
-    .zoom-lock-btn {
-      background: #2b2e34;
+    .map-zoom-alt-badge.no-zoom-ctrl {
+      right: 10px;
+    }
+    .layers-popup {
+      position: absolute;
+      top: calc(100% + 6px);
+      right: 0;
+      width: 220px;
+      background: #1c1f24;
+      color: #eee;
+      border: 1px solid #444;
+      border-radius: 8px;
+      padding: 10px 12px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      z-index: 600;
+      font-size: 12.5px;
+      font-weight: 400;
+    }
+    .layers-popup-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .layers-popup-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #38bdf8;
+      margin-bottom: 4px;
+    }
+    .layers-popup-options {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .layers-popup-option {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      cursor: pointer;
       color: #e2e8f0;
-      border: 1px solid #555;
-      border-radius: 4px;
-      padding: 2px 7px;
-      font-size: 11.5px;
-      font-weight: 600;
+    }
+    .layers-popup-option input {
+      margin: 0;
+      accent-color: #2a6fdb;
       cursor: pointer;
     }
-    .zoom-lock-btn.locked {
+    .zoom-lock-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
       background: #2a6fdb;
-      border-color: #2a6fdb;
       color: #ffffff;
+      border: 1px solid #2a6fdb;
+      border-radius: 4px;
+      padding: 4px 10px;
+      min-height: 26px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      box-sizing: border-box;
+    }
+    .zoom-lock-btn.locked {
+      background: #15803d;
+      border-color: #16a34a;
+      color: #ffffff;
+    }
+    .zoom-lock-btn .btn-icon {
+      flex-shrink: 0;
     }
     :host ::ng-deep .leaflet-control-layers {
       background: rgba(20, 24, 30, 0.92) !important;
@@ -629,6 +743,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
   readonly hasActivePlan = input<boolean>(true);
 
   // Active layer selection inputs from parent drawer Layers tab
+  readonly baseLayerOptions = input<string[]>(['Google Terrain', 'Google Satellite', 'Google Hybrid', 'Google Streets', 'Azure Road', 'OpenStreetMap']);
   readonly activeBaseLayer = input<string>('Google Terrain');
   readonly showIsraelCvfrPoints = input<boolean>(true);
   readonly showIsraelCvfrRoutes = input<boolean>(false);
@@ -647,11 +762,14 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
   readonly wpDataBoxChanged = output<{ wpIndex: number; lat: number; lon: number; rotation: number }>();
   readonly atcSwitchRequested = output<number>();
   readonly atcSwitchChanged = output<{ wpIndex: number; lat: number; lon: number; rotation: number }>();
+  readonly baseLayerChanged = output<string>();
+  readonly overlayLayerChanged = output<{ key: 'showIsraelCvfrPoints' | 'showIsraelCvfrRoutes' | 'showNavDoghouses' | 'showWaypointDataBoxes' | 'showVisualCheckPoints'; value: boolean }>();
   readonly printModeClosed = output<void>();
 
   protected readonly zoomLevel = signal(10);
   protected readonly viewAltFt = signal(0);
   protected readonly zoomFixedByBadge = signal(false);
+  protected readonly layersMenuOpen = signal(false);
   protected readonly printPreset = signal<PrintPreset>('a4-landscape');
   protected readonly printFrame = signal<{ left: number; top: number; width: number; height: number }>({
     left: 120,
@@ -829,6 +947,11 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
     e.stopPropagation();
     this.zoomFixedByBadge.update((v) => !v);
     this.updateMapZoomLock();
+  }
+
+  protected toggleLayersMenu(e: Event): void {
+    e.stopPropagation();
+    this.layersMenuOpen.update((v) => !v);
   }
 
   private readonly mapContainer = viewChild.required<ElementRef<HTMLDivElement>>('mapContainer');
@@ -1132,6 +1255,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
 
     // Map click to add visual check point or waypoint
     this.map.on('click', (e: L.LeafletMouseEvent) => {
+      this.layersMenuOpen.set(false);
       if (this.readOnly() || !this.hasActivePlan()) return;
       const lat = Number(e.latlng.lat.toFixed(5));
       const lon = Number(e.latlng.lng.toFixed(5));

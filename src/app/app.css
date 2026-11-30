@@ -432,18 +432,19 @@ h1 { font-size: 18px; margin: 0; }
 .idx-link { background: transparent; border: none; padding: 0; min-height: 0; color: #7ab8ff; text-decoration: underline; cursor: pointer; }
 .idx-link:hover { color: #b8daff; }
 
-.radio-pane { display: flex; flex-direction: column; gap: 10px; }
+.radio-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
 .radio-atc-row { display: flex; gap: 6px; align-items: center; }
 .radio-atc-row select { flex: 1; min-width: 0; font-size: 12px; }
 .radio-hint { color: #c4b5fd; margin-top: 6px; }
 .atc-switch-list { margin-top: 6px; }
 .atc-wp-name { font-size: 11px; color: #cbd5e1; max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex-shrink: 0; }
+.radio-table-group { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .radio-table-actions { display: flex; gap: 4px; }
 .btn-small { min-height: 22px; padding: 2px 7px; font-size: 11px; }
 .radio-status { margin: 4px 0 6px; font-size: 11px; color: #94a3b8; }
 .notam-paste-box { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
 .notam-paste-box textarea { width: 100%; box-sizing: border-box; background: #14161a; color: #eee; border: 1px solid #444; border-radius: 4px; padding: 5px 6px; font-family: monospace; font-size: 11px; resize: vertical; }
-.radio-table-wrap { max-height: 280px; overflow-y: auto; border: 1px solid #333; border-radius: 5px; background: #14161a; }
+.radio-table-wrap { flex: 1; min-height: 180px; overflow-y: auto; border: 1px solid #333; border-radius: 5px; background: #14161a; }
 .radio-freq-table { width: 100%; border-collapse: collapse; font-size: 11px; }
 .radio-freq-table th { position: sticky; top: 0; background: #1f242c; color: #cbd5e1; text-align: left; padding: 5px 6px; border-bottom: 1px solid #333; font-weight: 600; }
 .radio-freq-table td { padding: 4px 6px; border-bottom: 1px solid #242933; color: #e2e8f0; }

@@ -675,7 +675,7 @@ describe('PlannerMap', () => {
 
     // Toggle Fix Zoom button: disables mouse zoom while keeping +/- zoom controls visible
     const toggleBtn = badge?.querySelector('.zoom-lock-btn') as HTMLButtonElement | null;
-    expect(toggleBtn?.textContent?.trim()).toBe('Fix Zoom');
+    expect(toggleBtn?.textContent?.trim()).toBe('Freez Zoom');
     toggleBtn?.click();
     fixture.detectChanges();
     expect(toggleBtn?.textContent?.trim()).toBe('Release Zoom');
@@ -685,7 +685,7 @@ describe('PlannerMap', () => {
 
     toggleBtn?.click();
     fixture.detectChanges();
-    expect(toggleBtn?.textContent?.trim()).toBe('Fix Zoom');
+    expect(toggleBtn?.textContent?.trim()).toBe('Freez Zoom');
     expect(map.scrollWheelZoom.enabled()).toBe(true);
   });
 
@@ -770,5 +770,28 @@ describe('PlannerMap', () => {
     const wpMarker = (component as any).wpMarkers[1] as L.Marker;
     wpMarker.fire('click', { originalEvent: { stopPropagation: () => {} } });
     expect(requestedIdx).toBe(1);
+  });
+
+  it('should open Layers dropdown popup from top-right zoom panel and emit layer changes', () => {
+    const layersBtn = fixture.nativeElement.querySelector('.layers-toggle-btn') as HTMLButtonElement | null;
+    expect(layersBtn).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('.layers-popup')).toBeNull();
+
+    layersBtn!.click();
+    fixture.detectChanges();
+    const popup = fixture.nativeElement.querySelector('.layers-popup') as HTMLElement | null;
+    expect(popup).toBeTruthy();
+
+    let emittedBase = '';
+    component.baseLayerChanged.subscribe((b) => { emittedBase = b; });
+    const satRadio = popup!.querySelector('input[type="radio"][value="Google Satellite"]') as HTMLInputElement;
+    satRadio.click();
+    expect(emittedBase).toBe('Google Satellite');
+
+    let emittedOverlay: { key: string; value: boolean } | null = null;
+    component.overlayLayerChanged.subscribe((o) => { emittedOverlay = o; });
+    const firstCheckbox = popup!.querySelector('input[type="checkbox"]') as HTMLInputElement;
+    firstCheckbox.click();
+    expect(emittedOverlay).toBeTruthy();
   });
 });

@@ -29,13 +29,12 @@ describe('App Route Planner Drawer & Tabs', () => {
     expect(drawer).toBeTruthy();
 
     const tabs = el.querySelectorAll('.drawer-tabs .tab-btn');
-    expect(tabs.length).toBe(6);
+    expect(tabs.length).toBe(5);
     expect(tabs[0].textContent?.trim()).toBe('Plans');
     expect(tabs[1].textContent?.trim()).toBe('Route');
     expect(tabs[2].textContent?.trim()).toBe('Radio');
-    expect(tabs[3].textContent?.trim()).toBe('Layers');
-    expect(tabs[4].textContent?.trim()).toBe('Info');
-    expect(tabs[5].textContent?.trim()).toBe('Settings');
+    expect(tabs[3].textContent?.trim()).toBe('Info');
+    expect(tabs[4].textContent?.trim()).toBe('Settings');
   });
 
   it('should switch between tabs and display corresponding contents', () => {
@@ -61,13 +60,13 @@ describe('App Route Planner Drawer & Tabs', () => {
     expect(el.querySelector('.no-plan-route-state')).toBeNull();
     expect(el.querySelector('.wp-list')).toBeTruthy();
 
-    // Switch to Layers tab
-    (app as any).activeTab.set('layers');
+    // Switch to Radio tab
+    (app as any).activeTab.set('radio');
     fixture.detectChanges();
-    expect(el.querySelector('.wp-list')).toBeNull();
+    expect(el.querySelector('.wp-list')).toBeTruthy();
     const groupTitles = Array.from(el.querySelectorAll('.group-title')).map(e => e.textContent?.trim());
-    expect(groupTitles).toContain('Base Maps');
-    expect(groupTitles).toContain('Overlays');
+    expect(groupTitles).toContain('ATC Switch Labels');
+    expect(groupTitles).toContain('ATC Radio Frequencies');
 
     // Switch to Info tab
     (app as any).activeTab.set('info');
@@ -145,12 +144,14 @@ describe('App Route Planner Drawer & Tabs', () => {
     expect(wpOpacityInput.parentElement?.querySelector('.unit')?.textContent?.trim()).toBe('%');
   });
 
-  it('should display updated base map names and Waypoint Data Box overlay in Layers tab', () => {
-    (app as any).activeTab.set('layers');
+  it('should display updated base map names and Waypoint Data Box overlay in top-right Layers popup', () => {
+    const el: HTMLElement = fixture.nativeElement;
+    const layersBtn = el.querySelector('.layers-toggle-btn') as HTMLButtonElement | null;
+    expect(layersBtn).toBeTruthy();
+    layersBtn!.click();
     fixture.detectChanges();
 
-    const el: HTMLElement = fixture.nativeElement;
-    const radioLabels = Array.from(el.querySelectorAll('.radio-label span')).map(e => e.textContent?.trim());
+    const radioLabels = Array.from(el.querySelectorAll('.layers-popup input[type="radio"] + span')).map(e => e.textContent?.trim());
     expect(radioLabels).toEqual([
       'Google Terrain',
       'Google Satellite',
@@ -169,7 +170,7 @@ describe('App Route Planner Drawer & Tabs', () => {
     expect((app as any).showWaypointDataBoxes()).toBe(true);
 
     // Overlays checkboxes
-    const checkLabels = Array.from(el.querySelectorAll('.check-label span')).map(e => e.textContent?.trim());
+    const checkLabels = Array.from(el.querySelectorAll('.layers-popup input[type="checkbox"] + span')).map(e => e.textContent?.trim());
     expect(checkLabels).toContain('Israel CVFR Points');
     expect(checkLabels).toContain('Israel CVFR Routes');
     expect(checkLabels).toContain('Navigation Doghouses');
@@ -756,10 +757,11 @@ describe('App Route Planner Drawer & Tabs', () => {
     expect((app as any).visualCheckPoints()[0].labelRotation).toBe(35);
     expect((app as any).isCurrentPlanDirty()).toBe(true);
 
-    // Layers tab includes Visual Checkpoints overlay toggle
-    (app as any).activeTab.set('layers');
+    // Top-right Layers popup includes Visual Checkpoints overlay toggle
+    const layersBtn = el.querySelector('.layers-toggle-btn') as HTMLButtonElement | null;
+    layersBtn?.click();
     fixture.detectChanges();
-    const layerLabels = Array.from(el.querySelectorAll('.layer-options .check-label span')).map((s) => s.textContent?.trim());
+    const layerLabels = Array.from(el.querySelectorAll('.layers-popup input[type="checkbox"] + span')).map((s) => s.textContent?.trim());
     expect(layerLabels).toContain('Visual Checkpoints');
   });
 

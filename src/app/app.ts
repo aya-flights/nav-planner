@@ -114,7 +114,7 @@ export class App implements AfterViewInit, OnDestroy {
   protected readonly speeds = signal<Speeds>(loadSpeeds(DEFAULT_SPEEDS));
   protected readonly wind = signal<Wind>(loadWind(DEFAULT_WIND));
   protected readonly magVar = signal<number>(loadMagVar(DEFAULT_MAG_VAR_DEG));
-  protected readonly activeTab = signal<'plans' | 'route' | 'radio' | 'layers' | 'info' | 'settings'>('plans');
+  protected readonly activeTab = signal<'plans' | 'route' | 'radio' | 'info' | 'settings'>('plans');
   protected readonly routeSubTab = signal<'waypoints' | 'legs' | 'vcp'>('waypoints');
   protected readonly plannerSettings = signal<PlannerSettings>(loadPlannerSettings());
 

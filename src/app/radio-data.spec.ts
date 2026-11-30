@@ -10,6 +10,8 @@ describe('radio-data', () => {
     expect(ISRAEL_AIP_ATC_FREQUENCIES.length).toBeGreaterThan(10);
     expect(ISRAEL_AIP_ATC_FREQUENCIES.every((e) => e.source === 'AIP' && e.frequency === e.aipFrequency)).toBe(true);
     expect(ISRAEL_AIP_ATC_FREQUENCIES.some((e) => e.icao === 'LLHZ' && e.frequency === '125.600')).toBe(true);
+    expect(ISRAEL_AIP_ATC_FREQUENCIES.some((e) => e.callsign === 'Pluto Control')).toBe(true);
+    expect(ISRAEL_AIP_ATC_FREQUENCIES.some((e) => e.callsign === 'Hagav Control')).toBe(true);
   });
 
   it('marks frequencies updated by NOTAM text as NOTAM while preserving others as AIP', () => {
