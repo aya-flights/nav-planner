@@ -750,4 +750,25 @@ describe('PlannerMap', () => {
     component.focusPoint(31.95, 34.77);
     expect(setViewSpy).toHaveBeenLastCalledWith([31.95, 34.77], 9, expect.objectContaining({ animate: true }));
   });
+
+  it('should render ATC Switch labels on waypoints and emit atcSwitchRequested when placing', () => {
+    fixture.componentRef.setInput('waypoints', [
+      { name: 'LLHZ', lat: 32.18, lon: 34.83, altFt: 800, atcSwitch: { label: 'Tel Aviv Control 121.400' } },
+      { name: 'LLHA', lat: 32.81, lon: 35.04, altFt: 1000 },
+    ]);
+    fixture.componentRef.setInput('placingAtcSwitch', true);
+    fixture.detectChanges();
+
+    const atcLayerGroup = (component as any).atcSwitchLayerGroup as L.LayerGroup;
+    const markers = atcLayerGroup.getLayers().filter((l) => l instanceof L.Marker) as L.Marker[];
+    expect(markers.length).toBe(1);
+    const html = (markers[0].options.icon as L.DivIcon).options.html as string;
+    expect(html).toContain('Tel Aviv Control 121.400');
+
+    let requestedIdx = -1;
+    component.atcSwitchRequested.subscribe((idx) => { requestedIdx = idx; });
+    const wpMarker = (component as any).wpMarkers[1] as L.Marker;
+    wpMarker.fire('click', { originalEvent: { stopPropagation: () => {} } });
+    expect(requestedIdx).toBe(1);
+  });
 });

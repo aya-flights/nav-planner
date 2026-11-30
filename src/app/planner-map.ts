@@ -131,8 +131,10 @@ export type PrintPreset = 'a4-landscape' | 'a4-portrait' | 'a3-landscape' | 'a3-
       }
       :host ::ng-deep .nav-doghouse-container,
       :host ::ng-deep .wp-databox-container,
-      :host ::ng-deep .vcp-label-container {
+      :host ::ng-deep .vcp-label-container,
+      :host ::ng-deep .atc-switch-card {
         filter: none !important;
+        box-shadow: none !important;
       }
       .print-clip-wrapper.printing-now .print-nm-scale-bar {
         display: flex !important;
@@ -309,6 +311,38 @@ export type PrintPreset = 'a4-landscape' | 'a4-portrait' | 'a3-landscape' | 'a3-
     }
     :host ::ng-deep .wp-planner-marker:active {
       cursor: grabbing;
+    }
+    :host ::ng-deep .atc-switch-icon {
+      background: transparent;
+      border: none;
+      cursor: grab;
+    }
+    :host ::ng-deep .atc-switch-icon:active {
+      cursor: grabbing;
+    }
+    :host ::ng-deep .atc-switch-card {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: #ffffff;
+      color: #000000;
+      border: 2px solid #7c3aed;
+      border-radius: 5px;
+      padding: 2px 6px;
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
+    }
+    :host ::ng-deep .atc-switch-tag {
+      background: #7c3aed;
+      color: #ffffff;
+      border-radius: 3px;
+      padding: 1px 4px;
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
     }
     :host ::ng-deep .wp-planner-circle {
       width: 20px;
@@ -586,6 +620,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
   readonly mapClickAdd = input(true);
   readonly mapFixed = input(false);
   readonly placingCheckPoint = input(false);
+  readonly placingAtcSwitch = input(false);
   readonly printMode = input(false);
   readonly showCvfrPoints = input(true);
   readonly showCvfrRoutes = input(true);
@@ -610,6 +645,8 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
   readonly checkPointLabelChanged = output<{ index: number; lat: number; lon: number; rotation: number }>();
   readonly doghouseChanged = output<{ legIndex: number; lat: number; lon: number; rotation: number }>();
   readonly wpDataBoxChanged = output<{ wpIndex: number; lat: number; lon: number; rotation: number }>();
+  readonly atcSwitchRequested = output<number>();
+  readonly atcSwitchChanged = output<{ wpIndex: number; lat: number; lon: number; rotation: number }>();
   readonly printModeClosed = output<void>();
 
   protected readonly zoomLevel = signal(10);
@@ -802,6 +839,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
   private wpMarkers: L.Marker[] = [];
   private vcpLayerGroup = L.layerGroup();
   private wpDataBoxLayerGroup = L.layerGroup();
+  private atcSwitchLayerGroup = L.layerGroup();
   private legTicksLayerGroup = L.layerGroup();
   private legGuidesLayerGroup = L.layerGroup();
   private wpDataBoxPositions = new Map<string, L.LatLng>();
@@ -1006,6 +1044,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
     if (this.showWaypointDataBoxes()) initialLayers.push(this.wpDataBoxLayerGroup);
     initialLayers.push(this.legTicksLayerGroup);
     initialLayers.push(this.legGuidesLayerGroup);
+    initialLayers.push(this.atcSwitchLayerGroup);
     if (this.showVisualCheckPoints()) initialLayers.push(this.vcpLayerGroup);
 
     this.map = L.map(el, {
@@ -1396,6 +1435,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
     this.wpMarkers = [];
     this.wpDataBoxLayerGroup.clearLayers();
     this.wpDataBoxEntries = [];
+    this.atcSwitchLayerGroup.clearLayers();
 
     // Pre-calculate leg summaries for accurate waypoint ETEs
     const legSummaries = (this.legs() && this.legs().length === wps.length - 1)
@@ -1588,6 +1628,13 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
         }
       });
 
+      marker.on('click', (e) => {
+        if (this.placingAtcSwitch()) {
+          L.DomEvent.stopPropagation(e);
+          this.atcSwitchRequested.emit(idx);
+        }
+      });
+
       marker.on('dragend', (e) => {
         const pos = e.target.getLatLng();
         this.waypointMoved.emit({
@@ -1596,6 +1643,51 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
           lon: Number(pos.lng.toFixed(5)),
         });
       });
+
+      if (wp.atcSwitch?.label) {
+        const swPos = wp.atcSwitch.pos
+          ? L.latLng(wp.atcSwitch.pos.lat, wp.atcSwitch.pos.lon)
+          : L.latLng(wp.lat + 0.014, wp.lon - 0.014);
+        const swLine = L.polyline([[wp.lat, wp.lon], swPos], {
+          color: '#7c3aed',
+          weight: 1.5,
+          dashArray: '4, 4',
+        });
+        this.atcSwitchLayerGroup.addLayer(swLine);
+
+        const safeLabel = wp.atcSwitch.label
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+        const swIcon = L.divIcon({
+          className: 'atc-switch-icon',
+          html: `<div class="atc-switch-card"><span class="atc-switch-tag">ATC</span><span>${safeLabel}</span></div>`,
+          iconSize: [140, 24],
+          iconAnchor: [70, 12],
+        });
+        const swMarker = L.marker(swPos, {
+          icon: swIcon,
+          draggable: canInteractWithBox,
+          autoPan: canInteractWithBox,
+          zIndexOffset: 560,
+        });
+        swMarker.on('drag', (e: L.LeafletEvent) => {
+          swLine.setLatLngs([marker.getLatLng(), (e.target as L.Marker).getLatLng()]);
+        });
+        swMarker.on('dragend', (e: L.LeafletEvent) => {
+          const p = (e.target as L.Marker).getLatLng();
+          swLine.setLatLngs([marker.getLatLng(), p]);
+          if (!this.readOnly() && this.hasActivePlan()) {
+            this.atcSwitchChanged.emit({
+              wpIndex: idx,
+              lat: Number(p.lat.toFixed(6)),
+              lon: Number(p.lng.toFixed(6)),
+              rotation: wp.atcSwitch?.rotation ?? 0,
+            });
+          }
+        });
+        this.atcSwitchLayerGroup.addLayer(swMarker);
+      }
 
       this.wpMarkers.push(marker);
     });

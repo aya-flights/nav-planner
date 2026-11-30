@@ -432,6 +432,27 @@ h1 { font-size: 18px; margin: 0; }
 .idx-link { background: transparent; border: none; padding: 0; min-height: 0; color: #7ab8ff; text-decoration: underline; cursor: pointer; }
 .idx-link:hover { color: #b8daff; }
 
+.radio-pane { display: flex; flex-direction: column; gap: 10px; }
+.radio-atc-row { display: flex; gap: 6px; align-items: center; }
+.radio-atc-row select { flex: 1; min-width: 0; font-size: 12px; }
+.radio-hint { color: #c4b5fd; margin-top: 6px; }
+.atc-switch-list { margin-top: 6px; }
+.atc-wp-name { font-size: 11px; color: #cbd5e1; max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex-shrink: 0; }
+.radio-table-actions { display: flex; gap: 4px; }
+.btn-small { min-height: 22px; padding: 2px 7px; font-size: 11px; }
+.radio-status { margin: 4px 0 6px; font-size: 11px; color: #94a3b8; }
+.notam-paste-box { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+.notam-paste-box textarea { width: 100%; box-sizing: border-box; background: #14161a; color: #eee; border: 1px solid #444; border-radius: 4px; padding: 5px 6px; font-family: monospace; font-size: 11px; resize: vertical; }
+.radio-table-wrap { max-height: 280px; overflow-y: auto; border: 1px solid #333; border-radius: 5px; background: #14161a; }
+.radio-freq-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+.radio-freq-table th { position: sticky; top: 0; background: #1f242c; color: #cbd5e1; text-align: left; padding: 5px 6px; border-bottom: 1px solid #333; font-weight: 600; }
+.radio-freq-table td { padding: 4px 6px; border-bottom: 1px solid #242933; color: #e2e8f0; }
+.radio-freq-table tr.notam-updated td { background: rgba(245, 158, 11, 0.08); }
+.freq-cell { font-family: monospace; font-variant-numeric: tabular-nums; font-weight: 600; }
+.source-badge { display: inline-block; padding: 1px 5px; border-radius: 3px; font-size: 10px; font-weight: 700; letter-spacing: 0.03em; }
+.source-badge.aip { background: rgba(56, 189, 248, 0.18); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.4); }
+.source-badge.notam { background: rgba(245, 158, 11, 0.22); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.55); }
+
 input, select, button, .btn { background: #2b2e34; color: #eee; border: 1px solid #444; border-radius: 4px; padding: 4px 6px; font: inherit; min-height: 26px; box-sizing: border-box; }
 .icon-btn { min-width: 26px; min-height: 26px; padding: 2px 6px; line-height: 1; }
 :where(button, input, select, .btn):focus-visible { outline: 2px solid #7ab8ff; outline-offset: 2px; }

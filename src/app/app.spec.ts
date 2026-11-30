@@ -29,12 +29,13 @@ describe('App Route Planner Drawer & Tabs', () => {
     expect(drawer).toBeTruthy();
 
     const tabs = el.querySelectorAll('.drawer-tabs .tab-btn');
-    expect(tabs.length).toBe(5);
+    expect(tabs.length).toBe(6);
     expect(tabs[0].textContent?.trim()).toBe('Plans');
     expect(tabs[1].textContent?.trim()).toBe('Route');
-    expect(tabs[2].textContent?.trim()).toBe('Layers');
-    expect(tabs[3].textContent?.trim()).toBe('Info');
-    expect(tabs[4].textContent?.trim()).toBe('Settings');
+    expect(tabs[2].textContent?.trim()).toBe('Radio');
+    expect(tabs[3].textContent?.trim()).toBe('Layers');
+    expect(tabs[4].textContent?.trim()).toBe('Info');
+    expect(tabs[5].textContent?.trim()).toBe('Settings');
   });
 
   it('should switch between tabs and display corresponding contents', () => {
@@ -861,5 +862,66 @@ describe('App Route Planner Drawer & Tabs', () => {
     expect((app as any).visualCheckPoints()).toEqual([]);
     expect((app as any).currentLocalPlanName()).toBeNull();
     expect((app as any).hasActivePlan()).toBe(false);
+  });
+
+  it('should reorder visual check points using up and down arrow buttons in Route tab', () => {
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance;
+    const el = fixture.nativeElement as HTMLElement;
+
+    (app as any).onTemplateSelected('LLHZ to LLMG');
+    (app as any).createPlanFromCodes();
+    (app as any).activeTab.set('route');
+    (app as any).routeSubTab.set('vcp');
+    (app as any).visualCheckPoints.set([
+      { name: 'VCP A', lat: 32.1, lon: 34.8, eta: '01:00' },
+      { name: 'VCP B', lat: 32.2, lon: 34.9, eta: '02:00' },
+    ]);
+    fixture.detectChanges();
+
+    const moveDownFirst = el.querySelector('button[aria-label="Move visual check point 1 down"]') as HTMLButtonElement | null;
+    const moveUpFirst = el.querySelector('button[aria-label="Move visual check point 1 up"]') as HTMLButtonElement | null;
+    expect(moveUpFirst?.disabled).toBe(true);
+    expect(moveDownFirst?.disabled).toBe(false);
+
+    moveDownFirst!.click();
+    fixture.detectChanges();
+    expect((app as any).visualCheckPoints().map((v: any) => v.name)).toEqual(['VCP B', 'VCP A']);
+
+    const moveUpSecond = el.querySelector('button[aria-label="Move visual check point 2 up"]') as HTMLButtonElement | null;
+    moveUpSecond!.click();
+    fixture.detectChanges();
+    expect((app as any).visualCheckPoints().map((v: any) => v.name)).toEqual(['VCP A', 'VCP B']);
+  });
+
+  it('should render Radio tab with + ATC Switch placement and AIP/NOTAM frequency table', () => {
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance;
+    const el = fixture.nativeElement as HTMLElement;
+
+    (app as any).onTemplateSelected('LLHZ to LLMG');
+    (app as any).createPlanFromCodes();
+    (app as any).activeTab.set('radio');
+    fixture.detectChanges();
+
+    const atcBtn = Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.includes('+ ATC Switch')) as HTMLButtonElement | undefined;
+    expect(atcBtn).toBeTruthy();
+    atcBtn!.click();
+    expect((app as any).placingAtcSwitch()).toBe(true);
+
+    (app as any).onAtcSwitchRequested(0);
+    fixture.detectChanges();
+    expect((app as any).placingAtcSwitch()).toBe(false);
+    expect((app as any).waypoints()[0].atcSwitch?.label).toContain('121.400');
+
+    // Table shows AIP badges initially and NOTAM badge when NOTAM updates a frequency
+    expect(el.querySelectorAll('.radio-freq-table tbody tr').length).toBeGreaterThan(10);
+    expect(el.querySelectorAll('.source-badge.aip').length).toBeGreaterThan(10);
+
+    (app as any).notamPasteText.set('A1001/26 LLHZ TWR FREQ 125.600 CHANGED TO 126.100');
+    (app as any).applyPastedNotams();
+    fixture.detectChanges();
+    expect(el.querySelectorAll('.source-badge.notam').length).toBe(1);
+    expect(el.querySelector('.radio-freq-table')?.textContent).toContain('126.100');
   });
 });

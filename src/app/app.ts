@@ -33,6 +33,9 @@ import {
   AIRPORTS, CLIMB_RANGE, CRUISE_RANGE, WIND_KT_RANGE, MAG_VAR_RANGE, VisualCheckPoint, Waypoint,
   loadSpeeds, loadWind, loadMagVar, setMagVar, parseRouteFile, resolveCodeToWaypoint, setSpeed, setWind,
 } from './route';
+import {
+  AtcFrequencyEntry, ISRAEL_AIP_ATC_FREQUENCIES, applyNotamTextUpdates, checkLiveNotamUpdates,
+} from './radio-data';
 
 const FT = 3.28084;
 const EYE_M = 1.5;
@@ -111,7 +114,7 @@ export class App implements AfterViewInit, OnDestroy {
   protected readonly speeds = signal<Speeds>(loadSpeeds(DEFAULT_SPEEDS));
   protected readonly wind = signal<Wind>(loadWind(DEFAULT_WIND));
   protected readonly magVar = signal<number>(loadMagVar(DEFAULT_MAG_VAR_DEG));
-  protected readonly activeTab = signal<'plans' | 'route' | 'layers' | 'info' | 'settings'>('plans');
+  protected readonly activeTab = signal<'plans' | 'route' | 'radio' | 'layers' | 'info' | 'settings'>('plans');
   protected readonly routeSubTab = signal<'waypoints' | 'legs' | 'vcp'>('waypoints');
   protected readonly plannerSettings = signal<PlannerSettings>(loadPlannerSettings());
 
@@ -273,6 +276,13 @@ export class App implements AfterViewInit, OnDestroy {
   protected readonly legs = computed(() => describeLegs(this.waypoints(), this.speeds(), this.wind(), this.magVar()));
   protected readonly visualCheckPoints = signal<VisualCheckPoint[]>([]);
   protected readonly placingCheckPoint = signal(false);
+  protected readonly placingAtcSwitch = signal(false);
+  protected readonly atcFrequencies = signal<AtcFrequencyEntry[]>(ISRAEL_AIP_ATC_FREQUENCIES);
+  protected readonly selectedAtcSwitchTarget = signal<string>(`${ISRAEL_AIP_ATC_FREQUENCIES[0].callsign} ${ISRAEL_AIP_ATC_FREQUENCIES[0].frequency}`);
+  protected readonly notamCheckStatus = signal<string>('AIP baseline loaded');
+  protected readonly notamChecking = signal(false);
+  protected readonly notamPasteOpen = signal(false);
+  protected readonly notamPasteText = signal('');
   protected readonly printMode = signal(false);
   protected readonly approach = computed(() => describeApproach(this.waypoints(), this.wind()));
   protected readonly duration = computed(() => this.trajectory().at(-1)?.t ?? 0);
@@ -888,7 +898,78 @@ export class App implements AfterViewInit, OnDestroy {
 
   protected togglePlacingCheckPoint() {
     if (this.readOnly() || !this.hasActivePlan()) return;
+    this.placingAtcSwitch.set(false);
     this.placingCheckPoint.update((v) => !v);
+  }
+
+  protected togglePlacingAtcSwitch() {
+    if (this.readOnly() || !this.hasActivePlan()) return;
+    this.placingCheckPoint.set(false);
+    this.placingAtcSwitch.update((v) => !v);
+  }
+
+  protected onAtcSwitchRequested(wpIndex: number) {
+    if (this.readOnly() || !this.hasActivePlan()) return;
+    const label = this.selectedAtcSwitchTarget().trim() || 'Tel Aviv Control 121.400';
+    const next = this.waypoints().map((w, i) =>
+      i === wpIndex ? { ...w, atcSwitch: { ...w.atcSwitch, label } } : w
+    );
+    this.placingAtcSwitch.set(false);
+    this.update(next);
+    this.notify(`Added ATC Switch "${label}" on ${next[wpIndex]?.name || 'waypoint'}`);
+  }
+
+  protected onAtcSwitchChanged({ wpIndex, lat, lon, rotation }: { wpIndex: number; lat: number; lon: number; rotation: number }) {
+    if (this.readOnly() || !this.hasActivePlan()) return;
+    const next = this.waypoints().map((w, i) =>
+      i === wpIndex && w.atcSwitch
+        ? { ...w, atcSwitch: { ...w.atcSwitch, pos: { lat, lon }, rotation } }
+        : w
+    );
+    this.update(next, false);
+  }
+
+  protected editAtcSwitchLabel(wpIndex: number, value: string) {
+    if (this.readOnly() || !this.hasActivePlan()) return;
+    const label = value.trim();
+    if (!label) return;
+    const next = this.waypoints().map((w, i) =>
+      i === wpIndex && w.atcSwitch ? { ...w, atcSwitch: { ...w.atcSwitch, label } } : w
+    );
+    this.update(next);
+  }
+
+  protected removeAtcSwitch(wpIndex: number) {
+    if (this.readOnly() || !this.hasActivePlan()) return;
+    const next = this.waypoints().map((w, i) => {
+      if (i !== wpIndex) return w;
+      const { atcSwitch: _removed, ...rest } = w;
+      return rest;
+    });
+    this.update(next);
+  }
+
+  protected async checkNotams() {
+    this.notamChecking.set(true);
+    try {
+      const result = await checkLiveNotamUpdates(ISRAEL_AIP_ATC_FREQUENCIES);
+      this.atcFrequencies.set(result.entries);
+      this.notamCheckStatus.set(result.statusMessage);
+    } finally {
+      this.notamChecking.set(false);
+    }
+  }
+
+  protected applyPastedNotams() {
+    const text = this.notamPasteText();
+    const updated = applyNotamTextUpdates(ISRAEL_AIP_ATC_FREQUENCIES, text);
+    const changed = updated.filter((e) => e.source === 'NOTAM').length;
+    this.atcFrequencies.set(updated);
+    this.notamCheckStatus.set(
+      changed > 0
+        ? `NOTAM check: ${changed} frequency update${changed === 1 ? '' : 's'} applied`
+        : 'NOTAM check: No frequency changes found in NOTAM text'
+    );
   }
 
   protected onCheckPointAdded(vcp: VisualCheckPoint) {
@@ -930,6 +1011,14 @@ export class App implements AfterViewInit, OnDestroy {
 
   protected onVcpCircleRadiusChanged(radius: number) {
     this.updatePlannerSetting('vcpCircleRadius', radius);
+  }
+
+  protected moveCheckPoint(i: number, d: number) {
+    if (this.readOnly() || !this.hasActivePlan()) return;
+    const vcps = [...this.visualCheckPoints()], j = i + d;
+    if (j < 0 || j >= vcps.length) return;
+    [vcps[i], vcps[j]] = [vcps[j], vcps[i]];
+    this.visualCheckPoints.set(vcps);
   }
 
   protected removeCheckPoint(index: number) {

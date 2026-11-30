@@ -1,6 +1,12 @@
 import type { Speeds, Wind } from './flight';
 import { ISRAEL_CVFR_POINTS } from './cvfr-points';
 
+export interface AtcSwitchInfo {
+  label: string;
+  pos?: { lat: number; lon: number };
+  rotation?: number;
+}
+
 export interface Waypoint {
   name: string;
   lat: number;
@@ -13,6 +19,7 @@ export interface Waypoint {
   dataBoxRotation?: number;
   doghousePos?: { lat: number; lon: number };
   doghouseRotation?: number;
+  atcSwitch?: AtcSwitchInfo;
 }
 
 export interface VisualCheckPoint {

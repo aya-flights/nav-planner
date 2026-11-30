@@ -9,6 +9,7 @@
       [mapClickAdd]="plannerSettings().mapClickAdd"
       [mapFixed]="mapMode() === 'fixed'"
       [placingCheckPoint]="placingCheckPoint()"
+      [placingAtcSwitch]="placingAtcSwitch()"
       [printMode]="printMode()"
       [settings]="plannerSettings()"
       [readOnly]="readOnly()"
@@ -28,6 +29,8 @@
       (checkPointLabelChanged)="onCheckPointLabelChanged($event)"
       (doghouseChanged)="onDoghouseChanged($event)"
       (wpDataBoxChanged)="onWpDataBoxChanged($event)"
+      (atcSwitchRequested)="onAtcSwitchRequested($event)"
+      (atcSwitchChanged)="onAtcSwitchChanged($event)"
       (printModeClosed)="printMode.set(false)"
     />
   }
@@ -54,6 +57,7 @@
           <nav class="drawer-tabs" role="tablist" aria-label="Planner sections">
             <button type="button" class="tab-btn" [class.active]="activeTab() === 'plans'" role="tab" [attr.aria-selected]="activeTab() === 'plans'" (click)="activeTab.set('plans')">Plans</button>
             <button type="button" class="tab-btn" [class.active]="activeTab() === 'route'" role="tab" [attr.aria-selected]="activeTab() === 'route'" (click)="activeTab.set('route')">Route</button>
+            <button type="button" class="tab-btn" [class.active]="activeTab() === 'radio'" role="tab" [attr.aria-selected]="activeTab() === 'radio'" (click)="activeTab.set('radio')">Radio</button>
             <button type="button" class="tab-btn" [class.active]="activeTab() === 'layers'" role="tab" [attr.aria-selected]="activeTab() === 'layers'" (click)="activeTab.set('layers')">Layers</button>
             <button type="button" class="tab-btn" [class.active]="activeTab() === 'info'" role="tab" [attr.aria-selected]="activeTab() === 'info'" (click)="activeTab.set('info')">Info</button>
             <button type="button" class="tab-btn" [class.active]="activeTab() === 'settings'" role="tab" [attr.aria-selected]="activeTab() === 'settings'" (click)="activeTab.set('settings')">Settings</button>
@@ -330,6 +334,8 @@
                               <button type="button" class="idx idx-link vcp-idx" (click)="focusMapOnPoint(vcp.lat, vcp.lon)" title="Focus map on {{ vcp.name || ('Visual check point ' + (i + 1)) }}" aria-label="Focus map on visual check point {{ i + 1 }}">{{ i + 1 }}</button>
                               <input class="name" [disabled]="readOnly()" maxlength="40" [value]="vcp.name" (change)="editCheckPoint(i, 'name', $any($event.target).value)" aria-label="Visual check point {{ i + 1 }} name" />
                               <input class="vcp-eta" [disabled]="readOnly()" maxlength="10" placeholder="MM:SS" [value]="vcp.eta || ''" (change)="editCheckPoint(i, 'eta', $any($event.target).value)" aria-label="Visual check point {{ i + 1 }} ETA" title="ETA from leg start (MM:SS)" />
+                              <button type="button" class="icon-btn" (click)="moveCheckPoint(i, -1)" [disabled]="readOnly() || $first" title="Move up" aria-label="Move visual check point {{ i + 1 }} up">↑</button>
+                              <button type="button" class="icon-btn" (click)="moveCheckPoint(i, 1)" [disabled]="readOnly() || $last" title="Move down" aria-label="Move visual check point {{ i + 1 }} down">↓</button>
                               <button type="button" class="icon-btn" (click)="removeCheckPoint(i)" [disabled]="readOnly()" title="Remove" aria-label="Remove visual check point {{ i + 1 }}">✕</button>
                             </div>
                             <div class="vcp-coords">{{ vcp.lat.toFixed(4) }}°, {{ vcp.lon.toFixed(4) }}°</div>
@@ -381,6 +387,91 @@
                   </div>
                 </div>
               }
+            </div>
+          }
+
+          <!-- TAB: RADIO -->
+          @if (activeTab() === 'radio') {
+            <div class="tab-pane radio-pane">
+              <div class="settings-group">
+                <div class="group-title">ATC Switch Labels</div>
+                @if (!hasActivePlan()) {
+                  <p class="hint">Select or create a plan to place ATC Switch instructions on waypoints.</p>
+                } @else {
+                  <div class="radio-atc-row">
+                    <select [value]="selectedAtcSwitchTarget()" (change)="selectedAtcSwitchTarget.set($any($event.target).value)" [disabled]="readOnly()" aria-label="Target ATC unit and frequency">
+                      @for (entry of atcFrequencies(); track entry.id) {
+                        <option [value]="entry.callsign + ' ' + entry.frequency">{{ entry.callsign }} ({{ entry.frequency }})</option>
+                      }
+                    </select>
+                    <button type="button" class="vcp-place-btn" [class.on]="placingAtcSwitch()" [disabled]="readOnly() || !waypoints().length" (click)="togglePlacingAtcSwitch()" title="Click a waypoint on the map to add an ATC Switch label">
+                      {{ placingAtcSwitch() ? 'Cancel' : '+ ATC Switch' }}
+                    </button>
+                  </div>
+                  @if (placingAtcSwitch()) {
+                    <p class="hint radio-hint">Click any waypoint circle on the map to attach "{{ selectedAtcSwitchTarget() }}".</p>
+                  }
+                  <ul class="wp-list atc-switch-list">
+                    @for (w of waypoints(); track $index; let i = $index) {
+                      @if (w.atcSwitch; as sw) {
+                        <li class="wp-item">
+                          <button type="button" class="idx idx-link" (click)="focusMapOnPoint(w.lat, w.lon)" title="Focus map on {{ w.name }}">{{ i + 1 }}</button>
+                          <span class="atc-wp-name" title="{{ w.name }}">{{ w.name }}</span>
+                          <input class="name" [disabled]="readOnly()" maxlength="48" [value]="sw.label" (change)="editAtcSwitchLabel(i, $any($event.target).value)" aria-label="ATC switch instruction for {{ w.name }}" />
+                          <button type="button" class="icon-btn" [disabled]="readOnly()" (click)="removeAtcSwitch(i)" title="Remove ATC Switch" aria-label="Remove ATC switch on {{ w.name }}">✕</button>
+                        </li>
+                      }
+                    }
+                  </ul>
+                }
+              </div>
+
+              <div class="settings-group radio-table-group">
+                <div class="group-title-row">
+                  <span class="group-title">ATC Radio Frequencies</span>
+                  <div class="radio-table-actions">
+                    <button type="button" class="btn-small" (click)="checkNotams()" [disabled]="notamChecking()">
+                      {{ notamChecking() ? 'Checking…' : 'Check NOTAMs' }}
+                    </button>
+                    <button type="button" class="btn-small" (click)="notamPasteOpen.update(v => !v)">
+                      {{ notamPasteOpen() ? 'Hide NOTAM' : 'Paste NOTAM' }}
+                    </button>
+                  </div>
+                </div>
+                <p class="hint radio-status">{{ notamCheckStatus() }}</p>
+                @if (notamPasteOpen()) {
+                  <div class="notam-paste-box">
+                    <textarea rows="3" placeholder="Paste raw LLLL / LLBG / LLHZ / LLHA NOTAM text..." [value]="notamPasteText()" (input)="notamPasteText.set($any($event.target).value)" aria-label="Paste NOTAM text"></textarea>
+                    <button type="button" class="btn-small primary" (click)="applyPastedNotams()">Apply NOTAMs</button>
+                  </div>
+                }
+                <div class="radio-table-wrap">
+                  <table class="radio-freq-table" aria-label="ATC Radio Frequencies from AIP and NOTAMs">
+                    <thead>
+                      <tr>
+                        <th>ATC Unit</th>
+                        <th>Svc</th>
+                        <th>MHz</th>
+                        <th>Source</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (entry of atcFrequencies(); track entry.id) {
+                        <tr [class.notam-updated]="entry.source === 'NOTAM'">
+                          <td title="{{ entry.icao }} · {{ entry.callsign }}">{{ entry.callsign }}</td>
+                          <td>{{ entry.service }}</td>
+                          <td class="freq-cell">{{ entry.frequency }}</td>
+                          <td>
+                            <span class="source-badge" [class.notam]="entry.source === 'NOTAM'" [class.aip]="entry.source === 'AIP'" [title]="entry.notamNote || 'From Israel CAAI AIP'">
+                              {{ entry.source }}
+                            </span>
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              </div>
             </div>
           }
 
