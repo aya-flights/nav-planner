@@ -286,3 +286,49 @@ export function sampleAt(traj: FlightState[], t: number): FlightState {
     gsKt: l(a.gsKt, b.gsKt), vsFpm: l(a.vsFpm, b.vsFpm), turnRate: l(a.turnRate, b.turnRate),
   };
 }
+
+/**
+ * Calculates the ETE (MM:SS) for a visual checkpoint based on cruising speed
+ * and the distance from the starting waypoint of the nearest leg to the
+ * perpendicular projection of the checkpoint onto that leg.
+ */
+export function computeCheckPointEta(
+  vcp: { lat: number; lon: number },
+  wps: Waypoint[],
+  cruiseKt: number,
+): string | undefined {
+  if (wps.length < 2 || !Number.isFinite(cruiseKt) || cruiseKt <= 0) return undefined;
+
+  let bestDist = Infinity;
+  let bestT = 0;
+  let bestLegLenM = 0;
+
+  for (let i = 0; i < wps.length - 1; i++) {
+    const a = wps[i];
+    const b = wps[i + 1];
+    const cosLat = Math.cos(((a.lat + b.lat) / 2) * D);
+    const bx = (b.lon - a.lon) * cosLat;
+    const by = b.lat - a.lat;
+    const ab2 = bx * bx + by * by;
+    if (ab2 <= 0) continue;
+
+    const px = (vcp.lon - a.lon) * cosLat;
+    const py = vcp.lat - a.lat;
+    const t = Math.max(0, Math.min(1, (px * bx + py * by) / ab2));
+    const projLat = a.lat + t * (b.lat - a.lat);
+    const projLon = a.lon + t * (b.lon - a.lon);
+    const d = distanceM(vcp.lat, vcp.lon, projLat, projLon);
+    if (d < bestDist) {
+      bestDist = d;
+      bestT = t;
+      bestLegLenM = distanceM(a.lat, a.lon, b.lat, b.lon);
+    }
+  }
+
+  if (!Number.isFinite(bestDist)) return undefined;
+  const distFromStartM = bestT * bestLegLenM;
+  const eteSec = Math.max(0, Math.round(distFromStartM / (Math.max(1, cruiseKt) * KT)));
+  const mm = Math.floor(eteSec / 60);
+  const ss = eteSec % 60;
+  return `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
+}

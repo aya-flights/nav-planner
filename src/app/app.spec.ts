@@ -727,15 +727,22 @@ describe('App Route Planner Drawer & Tabs', () => {
     fixture.detectChanges();
     expect(el.querySelectorAll('.vcp-list .wp-item').length).toBe(0);
 
-    // Pinning a check point adds it to visualCheckPoints and VCP list
+    // Pinning a check point adds it to visualCheckPoints and VCP list with automatic MM:SS ETE
     (app as any).togglePlacingCheckPoint();
     expect((app as any).placingCheckPoint()).toBe(true);
     (app as any).onCheckPointAdded({ name: 'VCP 1', lat: 32.4, lon: 34.9 });
     fixture.detectChanges();
     expect((app as any).placingCheckPoint()).toBe(false);
     expect(el.querySelectorAll('.vcp-list .wp-item').length).toBe(1);
+    expect((app as any).visualCheckPoints()[0].eta).toMatch(/^\d{2}:\d{2}$/);
 
-    // Edit VCP ETA (MM:SS)
+    // Moving VCP recalculates its automatic ETE
+    const initialEta = (app as any).visualCheckPoints()[0].eta;
+    (app as any).onCheckPointMoved({ index: 0, lat: 32.22, lon: 34.85 });
+    expect((app as any).visualCheckPoints()[0].eta).toMatch(/^\d{2}:\d{2}$/);
+    expect((app as any).visualCheckPoints()[0].eta).not.toBe(initialEta);
+
+    // Edit VCP ETA (MM:SS) manually
     (app as any).editCheckPoint(0, 'eta', '02:30');
     expect((app as any).visualCheckPoints()[0].eta).toBe('02:30');
 

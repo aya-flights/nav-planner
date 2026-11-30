@@ -27,7 +27,7 @@ import {
 } from './planner-settings';
 import {
   DEFAULT_SPEEDS, DEFAULT_WIND, DEFAULT_MAG_VAR_DEG, FlightState, Speeds, Wind,
-  bearing, buildTrajectory, describeApproach, describeLegs, distanceM, sampleAt,
+  bearing, buildTrajectory, computeCheckPointEta, describeApproach, describeLegs, distanceM, sampleAt,
 } from './flight';
 import {
   AIRPORTS, CLIMB_RANGE, CRUISE_RANGE, WIND_KT_RANGE, MAG_VAR_RANGE, VisualCheckPoint, Waypoint,
@@ -895,16 +895,21 @@ export class App implements AfterViewInit, OnDestroy {
 
   protected onCheckPointAdded(vcp: VisualCheckPoint) {
     if (this.readOnly() || !this.hasActivePlan()) return;
-    const next = [...this.visualCheckPoints(), vcp];
+    const eta = computeCheckPointEta(vcp, this.waypoints(), this.speeds().cruiseKt);
+    const nextVcp: VisualCheckPoint = eta !== undefined ? { ...vcp, eta } : vcp;
+    const next = [...this.visualCheckPoints(), nextVcp];
     this.visualCheckPoints.set(next);
     saveVisualCheckPoints(next);
     this.placingCheckPoint.set(false);
-    this.notify(`Added visual check point "${vcp.name}"`);
+    this.notify(`Added visual check point "${nextVcp.name}"`);
   }
 
   protected onCheckPointMoved({ index, lat, lon }: { index: number; lat: number; lon: number }) {
     if (this.readOnly() || !this.hasActivePlan()) return;
-    const next = this.visualCheckPoints().map((v, i) => (i === index ? { ...v, lat, lon } : v));
+    const eta = computeCheckPointEta({ lat, lon }, this.waypoints(), this.speeds().cruiseKt);
+    const next = this.visualCheckPoints().map((v, i) =>
+      i === index ? { ...v, lat, lon, ...(eta !== undefined ? { eta } : {}) } : v
+    );
     this.visualCheckPoints.set(next);
     saveVisualCheckPoints(next);
   }
