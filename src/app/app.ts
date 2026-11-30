@@ -272,6 +272,7 @@ export class App implements AfterViewInit, OnDestroy {
   protected readonly legs = computed(() => describeLegs(this.waypoints(), this.speeds(), this.wind(), this.magVar()));
   protected readonly visualCheckPoints = signal<VisualCheckPoint[]>(loadVisualCheckPoints());
   protected readonly placingCheckPoint = signal(false);
+  protected readonly printMode = signal(false);
   protected readonly approach = computed(() => describeApproach(this.waypoints(), this.wind()));
   protected readonly duration = computed(() => this.trajectory().at(-1)?.t ?? 0);
   protected readonly totalNm = computed(() => {

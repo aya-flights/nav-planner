@@ -16,17 +16,55 @@ export interface RouteEditEvent {
   waypoints?: Waypoint[];
 }
 
+export type PrintPreset = 'a4-landscape' | 'a4-portrait' | 'a3-landscape' | 'a3-portrait' | 'custom';
+
 @Component({
   selector: 'app-planner-map',
   standalone: true,
   template: `
-    <div #mapContainer class="planner-map-container"></div>
+    <div class="print-clip-wrapper" [class.printing-now]="printingNow()"
+      [style.--print-left.px]="printFrame().left"
+      [style.--print-top.px]="printFrame().top"
+      [style.--print-width.px]="printFrame().width"
+      [style.--print-height.px]="printFrame().height"
+      [style.--print-scale]="printScale()">
+      <div #mapContainer class="planner-map-container"></div>
+    </div>
     <div class="map-zoom-alt-badge" aria-live="polite" (mousedown)="$event.stopPropagation()" (click)="$event.stopPropagation()">
       <span>Zoom: {{ zoomLevel() }} · Alt: {{ viewAltFt().toLocaleString() }} ft AGL</span>
       <button type="button" class="zoom-lock-btn" [class.locked]="zoomFixedByBadge()" (click)="toggleZoomFix($event)" [title]="zoomFixedByBadge() ? 'Release mouse zoom' : 'Fix zoom (allow only +/- buttons)'">
         {{ zoomFixedByBadge() ? 'Release Zoom' : 'Fix Zoom' }}
       </button>
     </div>
+
+    @if (printMode()) {
+      <div class="print-toolbar" (mousedown)="$event.stopPropagation()" (click)="$event.stopPropagation()">
+        <span class="print-toolbar-title">Print Area</span>
+        <select [value]="printPreset()" (change)="setPrintPreset($any($event.target).value)" aria-label="Paper size or custom area">
+          <option value="a4-landscape">A4 Landscape</option>
+          <option value="a4-portrait">A4 Portrait</option>
+          <option value="a3-landscape">A3 Landscape</option>
+          <option value="a3-portrait">A3 Portrait</option>
+          <option value="custom">Custom Area</option>
+        </select>
+        <button type="button" class="print-go-btn" (click)="executePrint()">🖨 Print</button>
+        <button type="button" class="print-cancel-btn" (click)="closePrintMode()">Cancel</button>
+      </div>
+
+      @if (printPreset() === 'custom') {
+        <div class="print-custom-backdrop" (mousedown)="startCustomPrintDraw($event)"></div>
+      }
+
+      <div class="print-frame-box"
+        [style.left.px]="printFrame().left"
+        [style.top.px]="printFrame().top"
+        [style.width.px]="printFrame().width"
+        [style.height.px]="printFrame().height"
+        (mousedown)="startMovePrintFrame($event)">
+        <span class="print-frame-label">{{ printPresetLabel() }} · Drag to move</span>
+        <span class="print-frame-resize" title="Drag to resize print area" (mousedown)="startResizePrintFrame($event)"></span>
+      </div>
+    }
   `,
   styles: [`
     :host {
@@ -38,9 +76,102 @@ export interface RouteEditEvent {
       z-index: 1;
       background: #1a1a1a;
     }
+    .print-clip-wrapper {
+      width: 100%;
+      height: 100%;
+    }
     .planner-map-container {
       width: 100%;
       height: 100%;
+    }
+    @media print {
+      .print-clip-wrapper.printing-now {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: var(--print-width);
+        height: var(--print-height);
+        overflow: hidden;
+        transform-origin: top left;
+        transform: scale(var(--print-scale, 1));
+      }
+      .print-clip-wrapper.printing-now .planner-map-container {
+        width: 100vw;
+        height: 100vh;
+        transform: translate(calc(-1 * var(--print-left)), calc(-1 * var(--print-top)));
+      }
+    }
+    .print-toolbar {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 650;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: #1c1f24;
+      color: #ffffff;
+      border: 1px solid #444;
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12.5px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+    }
+    .print-toolbar-title {
+      font-weight: 600;
+      color: #38bdf8;
+    }
+    .print-toolbar select,
+    .print-toolbar button {
+      background: #2b2e34;
+      color: #ffffff;
+      border: 1px solid #555;
+      border-radius: 4px;
+      padding: 4px 8px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .print-toolbar .print-go-btn {
+      background: #2a6fdb;
+      border-color: #2a6fdb;
+      font-weight: 600;
+    }
+    .print-custom-backdrop {
+      position: absolute;
+      inset: 0;
+      z-index: 610;
+      cursor: crosshair;
+    }
+    .print-frame-box {
+      position: absolute;
+      z-index: 620;
+      border: 2px dashed #38bdf8;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.42);
+      cursor: move;
+      box-sizing: border-box;
+    }
+    .print-frame-label {
+      position: absolute;
+      top: 4px;
+      left: 6px;
+      background: rgba(28, 31, 36, 0.88);
+      color: #ffffff;
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      pointer-events: none;
+    }
+    .print-frame-resize {
+      position: absolute;
+      right: -6px;
+      bottom: -6px;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #ffffff;
+      cursor: nwse-resize;
     }
     .map-zoom-alt-badge {
       position: absolute;
@@ -382,6 +513,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
   readonly mapClickAdd = input(true);
   readonly mapFixed = input(false);
   readonly placingCheckPoint = input(false);
+  readonly printMode = input(false);
   readonly showCvfrPoints = input(true);
   readonly showCvfrRoutes = input(true);
   readonly settings = input<PlannerSettings>(DEFAULT_PLANNER_SETTINGS);
@@ -405,10 +537,172 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
   readonly checkPointLabelChanged = output<{ index: number; lat: number; lon: number; rotation: number }>();
   readonly doghouseChanged = output<{ legIndex: number; lat: number; lon: number; rotation: number }>();
   readonly wpDataBoxChanged = output<{ wpIndex: number; lat: number; lon: number; rotation: number }>();
+  readonly printModeClosed = output<void>();
 
   protected readonly zoomLevel = signal(10);
   protected readonly viewAltFt = signal(0);
   protected readonly zoomFixedByBadge = signal(false);
+  protected readonly printPreset = signal<PrintPreset>('a4-landscape');
+  protected readonly printFrame = signal<{ left: number; top: number; width: number; height: number }>({
+    left: 120,
+    top: 80,
+    width: 640,
+    height: 452,
+  });
+  protected readonly printingNow = signal(false);
+  protected readonly printScale = signal(1);
+
+  protected printPresetLabel(): string {
+    switch (this.printPreset()) {
+      case 'a4-landscape': return 'A4 Landscape';
+      case 'a4-portrait': return 'A4 Portrait';
+      case 'a3-landscape': return 'A3 Landscape';
+      case 'a3-portrait': return 'A3 Portrait';
+      default: return 'Custom Area';
+    }
+  }
+
+  protected setPrintPreset(preset: PrintPreset): void {
+    this.printPreset.set(preset);
+    this.resetPrintFrameForPreset(preset);
+  }
+
+  protected closePrintMode(): void {
+    this.printModeClosed.emit();
+  }
+
+  private resetPrintFrameForPreset(preset: PrintPreset): void {
+    const hostEl = this.mapContainer()?.nativeElement;
+    const vw = hostEl?.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 1000);
+    const vh = hostEl?.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 700);
+    const maxW = Math.max(200, vw * 0.65);
+    const maxH = Math.max(160, vh * 0.68);
+    let aspect = 297 / 210;
+    if (preset === 'a4-portrait' || preset === 'a3-portrait') aspect = 210 / 297;
+    if (preset === 'custom') aspect = 4 / 3;
+
+    let width = maxW;
+    let height = width / aspect;
+    if (height > maxH) {
+      height = maxH;
+      width = height * aspect;
+    }
+    this.printFrame.set({
+      left: Math.round((vw - width) / 2),
+      top: Math.round((vh - height) / 2),
+      width: Math.round(width),
+      height: Math.round(height),
+    });
+  }
+
+  protected startMovePrintFrame(e: MouseEvent): void {
+    if ((e.target as HTMLElement)?.classList.contains('print-frame-resize')) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const orig = this.printFrame();
+
+    const onMove = (ev: MouseEvent) => {
+      this.printFrame.set({
+        ...orig,
+        left: Math.max(0, Math.round(orig.left + (ev.clientX - startX))),
+        top: Math.max(0, Math.round(orig.top + (ev.clientY - startY))),
+      });
+    };
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  }
+
+  protected startResizePrintFrame(e: MouseEvent): void {
+    e.stopPropagation();
+    e.preventDefault();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const orig = this.printFrame();
+    const preset = this.printPreset();
+    const lockedAspect = preset === 'custom'
+      ? null
+      : (preset === 'a4-portrait' || preset === 'a3-portrait' ? 210 / 297 : 297 / 210);
+
+    const onMove = (ev: MouseEvent) => {
+      let width = Math.max(120, Math.round(orig.width + (ev.clientX - startX)));
+      let height = lockedAspect
+        ? Math.max(120, Math.round(width / lockedAspect))
+        : Math.max(100, Math.round(orig.height + (ev.clientY - startY)));
+      this.printFrame.set({ ...orig, width, height });
+    };
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  }
+
+  protected startCustomPrintDraw(e: MouseEvent): void {
+    e.stopPropagation();
+    e.preventDefault();
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const startX = e.clientX - rect.left;
+    const startY = e.clientY - rect.top;
+
+    const onMove = (ev: MouseEvent) => {
+      const curX = ev.clientX - rect.left;
+      const curY = ev.clientY - rect.top;
+      this.printFrame.set({
+        left: Math.round(Math.min(startX, curX)),
+        top: Math.round(Math.min(startY, curY)),
+        width: Math.max(40, Math.round(Math.abs(curX - startX))),
+        height: Math.max(40, Math.round(Math.abs(curY - startY))),
+      });
+    };
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  }
+
+  protected executePrint(): void {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    const preset = this.printPreset();
+    const frame = this.printFrame();
+    const isPortrait = preset === 'a4-portrait' || preset === 'a3-portrait' || (preset === 'custom' && frame.height > frame.width);
+    const paper = preset.startsWith('a3') ? 'A3' : 'A4';
+    const orientation = isPortrait ? 'portrait' : 'landscape';
+
+    // Target printable pixel dimensions at 96 DPI (with ~5mm margins)
+    const targetW = paper === 'A3' ? (isPortrait ? 1050 : 1490) : (isPortrait ? 740 : 1050);
+    const targetH = paper === 'A3' ? (isPortrait ? 1490 : 1050) : (isPortrait ? 1050 : 740);
+    const scale = Math.min(targetW / Math.max(1, frame.width), targetH / Math.max(1, frame.height));
+    this.printScale.set(Number(scale.toFixed(3)));
+    this.printingNow.set(true);
+
+    let styleEl = document.getElementById('dynamic-print-page-style') as HTMLStyleElement | null;
+    if (!styleEl) {
+      styleEl = document.createElement('style');
+      styleEl.id = 'dynamic-print-page-style';
+      document.head.appendChild(styleEl);
+    }
+    styleEl.textContent = `@page { size: ${paper} ${orientation}; margin: 5mm; }`;
+
+    const cleanup = () => {
+      this.printingNow.set(false);
+      styleEl?.remove();
+      window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup);
+    setTimeout(() => {
+      window.print();
+      setTimeout(cleanup, 1000);
+    }, 30);
+  }
 
   protected toggleZoomFix(e: Event): void {
     e.stopPropagation();
@@ -485,6 +779,9 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
     }
     if (changes['mapFixed']) {
       this.updateMapZoomLock();
+    }
+    if (changes['printMode'] && this.printMode()) {
+      this.resetPrintFrameForPreset(this.printPreset());
     }
     if (changes['activeBaseLayer']) {
       this.updateActiveBaseLayer();

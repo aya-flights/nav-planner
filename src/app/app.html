@@ -9,6 +9,7 @@
       [mapClickAdd]="plannerSettings().mapClickAdd"
       [mapFixed]="mapMode() === 'fixed'"
       [placingCheckPoint]="placingCheckPoint()"
+      [printMode]="printMode()"
       [settings]="plannerSettings()"
       [readOnly]="readOnly()"
       [hasActivePlan]="hasActivePlan()"
@@ -27,6 +28,7 @@
       (checkPointLabelChanged)="onCheckPointLabelChanged($event)"
       (doghouseChanged)="onDoghouseChanged($event)"
       (wpDataBoxChanged)="onWpDataBoxChanged($event)"
+      (printModeClosed)="printMode.set(false)"
     />
   }
 
@@ -368,11 +370,13 @@
                     @if (readOnly()) {
                       <button type="button" (click)="forkPlan()" title="Make an editable copy for yourself">Duplicate to Edit</button>
                       <button type="button" (click)="exportRoute()" [disabled]="!waypoints().length">Export</button>
+                      <button type="button" (click)="printMode.set(true)" title="Open print area selector">🖨 Print</button>
                     } @else {
                       <button type="button" (click)="undo()" [disabled]="!canUndo()" title="Undo (Ctrl/Cmd+Z)">Undo</button>
                       <button type="button" (click)="requestClear()" [disabled]="!waypoints().length">Clear</button>
                       <button type="button" (click)="exportRoute()" [disabled]="!waypoints().length">Export</button>
                       <label class="btn" tabindex="0" (keydown.enter)="$any($event.currentTarget).click()">Import<input type="file" accept=".json,application/json" hidden (change)="importRoute($any($event.target))" /></label>
+                      <button type="button" (click)="printMode.set(true)" title="Open print area selector">🖨 Print</button>
                     }
                   </div>
                 </div>

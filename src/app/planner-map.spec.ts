@@ -676,4 +676,26 @@ describe('PlannerMap', () => {
     expect(toggleBtn?.textContent?.trim()).toBe('Fix Zoom');
     expect(map.scrollWheelZoom.enabled()).toBe(true);
   });
+
+  it('should render Print Mode toolbar and area frame for A4, A3, and Custom Area', () => {
+    fixture.componentRef.setInput('printMode', true);
+    fixture.detectChanges();
+
+    const toolbar = fixture.nativeElement.querySelector('.print-toolbar') as HTMLElement | null;
+    const frame = fixture.nativeElement.querySelector('.print-frame-box') as HTMLElement | null;
+    expect(toolbar).toBeTruthy();
+    expect(frame).toBeTruthy();
+
+    const select = toolbar?.querySelector('select') as HTMLSelectElement;
+    const options = Array.from(select.options).map(o => o.value);
+    expect(options).toEqual(['a4-landscape', 'a4-portrait', 'a3-landscape', 'a3-portrait', 'custom']);
+
+    (component as any).setPrintPreset('a3-portrait');
+    fixture.detectChanges();
+    expect((component as any).printFrame().height).toBeGreaterThan((component as any).printFrame().width);
+
+    (component as any).setPrintPreset('custom');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.print-custom-backdrop')).toBeTruthy();
+  });
 });

@@ -10,3 +10,16 @@ html, body { margin: 0; height: 100%; overflow: hidden; font-family: system-ui, 
 .leaflet-tile {
   image-rendering: auto;
 }
+
+@media print {
+  html, body {
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+  }
+  .drawer, .drawer-toggle, .controls, .banner, .read-only-banner,
+  .print-toolbar, .leaflet-control-zoom, .leaflet-control-attribution,
+  .map-zoom-alt-badge, .print-frame-box, .print-custom-backdrop {
+    display: none !important;
+  }
+}
