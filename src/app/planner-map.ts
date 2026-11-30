@@ -1,6 +1,6 @@
 import {
   AfterViewInit, Component, ElementRef, OnChanges, OnDestroy, SimpleChanges,
-  input, output, viewChild
+  input, output, signal, viewChild
 } from '@angular/core';
 import * as L from 'leaflet';
 import { isAirportWaypoint, VisualCheckPoint, Waypoint } from './route';
@@ -21,6 +21,9 @@ export interface RouteEditEvent {
   standalone: true,
   template: `
     <div #mapContainer class="planner-map-container"></div>
+    <div class="map-zoom-alt-badge" aria-live="polite">
+      Zoom: {{ zoomLevel() }} · Alt: {{ viewAltFt().toLocaleString() }} ft AGL
+    </div>
   `,
   styles: [`
     :host {
@@ -35,6 +38,21 @@ export interface RouteEditEvent {
     .planner-map-container {
       width: 100%;
       height: 100%;
+    }
+    .map-zoom-alt-badge {
+      position: absolute;
+      bottom: 24px;
+      right: 10px;
+      z-index: 500;
+      background: #1c1f24;
+      color: #ffffff;
+      border: 1px solid #444;
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+      pointer-events: none;
     }
     :host ::ng-deep .leaflet-control-layers {
       background: rgba(20, 24, 30, 0.92) !important;
@@ -366,6 +384,9 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
   readonly doghouseChanged = output<{ legIndex: number; lat: number; lon: number; rotation: number }>();
   readonly wpDataBoxChanged = output<{ wpIndex: number; lat: number; lon: number; rotation: number }>();
 
+  protected readonly zoomLevel = signal(10);
+  protected readonly viewAltFt = signal(0);
+
   private readonly mapContainer = viewChild.required<ElementRef<HTMLDivElement>>('mapContainer');
   private map?: L.Map;
   private zoomControl?: L.Control.Zoom;
@@ -623,7 +644,10 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
 
       this.renderLegTicks();
       this.renderLegGuides();
+      this.updateZoomAltBadge();
     });
+    this.map.on('moveend resize', () => this.updateZoomAltBadge());
+    this.updateZoomAltBadge();
 
     // Build the CVFR points and routes layers
     this.buildCvfrPointsLayer();
@@ -1773,6 +1797,18 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
       return `${h}h${String(remM).padStart(2, '0')}m`;
     }
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+
+  private updateZoomAltBadge(): void {
+    if (!this.map) return;
+    const z = this.map.getZoom();
+    const centerLat = this.map.getCenter().lat;
+    const viewportH = Math.max(400, this.map.getSize().y || 800);
+    const metersPerPx = (156543.03392 * Math.cos((centerLat * Math.PI) / 180)) / Math.pow(2, z);
+    // Approximate eye altitude above ground for a 60° vertical FOV: 0.5 / tan(30°) ≈ 0.866
+    const altM = 0.866025 * viewportH * metersPerPx;
+    this.zoomLevel.set(Math.round(z * 10) / 10);
+    this.viewAltFt.set(Math.max(0, Math.round(altM * 3.28084)));
   }
 
   private updatePlacingCursor(): void {

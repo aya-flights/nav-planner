@@ -647,4 +647,18 @@ describe('PlannerMap', () => {
     vcpMarkers[1].fire('dragend');
     expect(emittedVcp?.rotation).toBe(55);
   });
+
+  it('should display zoom level and ground altitude in feet in the bottom-right badge', () => {
+    fixture.detectChanges();
+    const badge = fixture.nativeElement.querySelector('.map-zoom-alt-badge') as HTMLElement | null;
+    expect(badge).toBeTruthy();
+    expect(badge?.textContent).toContain('Zoom: 10');
+    expect(badge?.textContent).toContain('ft AGL');
+
+    const map = (component as any).map as L.Map;
+    map.setZoom(14, { animate: false });
+    map.fire('zoomend');
+    fixture.detectChanges();
+    expect(badge?.textContent).toContain('Zoom: 14');
+  });
 });
