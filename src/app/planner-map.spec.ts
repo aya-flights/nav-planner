@@ -726,7 +726,7 @@ describe('PlannerMap', () => {
 
     map.setZoom(8);
     component.focusPoint(32.12, 34.85);
-    expect(setViewSpy).toHaveBeenLastCalledWith([32.12, 34.85], 11, expect.objectContaining({ animate: true }));
+    expect(setViewSpy).toHaveBeenLastCalledWith([32.12, 34.85], 15, expect.objectContaining({ animate: true }));
 
     (component as any).zoomFixedByBadge.set(true);
     map.setZoom(9);

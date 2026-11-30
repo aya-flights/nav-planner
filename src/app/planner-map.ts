@@ -2176,7 +2176,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
   focusPoint(lat: number, lon: number): void {
     if (!this.map) return;
     const preserveZoom = this.mapFixed() || this.zoomFixedByBadge();
-    const targetZoom = preserveZoom ? this.map.getZoom() : Math.max(this.map.getZoom(), 11);
+    const targetZoom = preserveZoom ? this.map.getZoom() : 15;
     this.map.setView([lat, lon], targetZoom, { animate: true });
   }
 
