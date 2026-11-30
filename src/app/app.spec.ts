@@ -94,7 +94,7 @@ describe('App Route Planner Drawer & Tabs', () => {
     (app as any).activeTab.set('settings');
     fixture.detectChanges();
     const settingsGroupTitles = Array.from(el.querySelectorAll('.group-title')).map(e => e.textContent?.trim());
-    expect(settingsGroupTitles).toEqual(['Leg', 'Leg Info', 'Waypoint', 'Visual Check Point', 'Simulator']);
+    expect(settingsGroupTitles).toEqual(['Leg', 'Leg Info', 'Waypoint', 'Visual Check Point', 'Radio / ATC Switch', 'Simulator']);
 
     // Map click checkbox and Leg connector row should be removed from Settings
     expect(el.querySelector('#cfg-map-click')).toBeNull();
@@ -110,6 +110,7 @@ describe('App Route Planner Drawer & Tabs', () => {
     // Check compact single-row controls exist for each descriptor row
     const compactRows = el.querySelectorAll('.compact-line-row');
     expect(compactRows.length).toBe(4); // Leg, Midpoint line, 10° drift line, Leg Info
+    expect(el.querySelectorAll('.compact-text-row').length).toBe(4); // Leg Info, Waypoint, VCP, ATC Switch text rows
 
     const tickInput = el.querySelector('#cfg-leg-tick-interval') as HTMLInputElement | null;
     expect(tickInput).toBeTruthy();
@@ -124,10 +125,17 @@ describe('App Route Planner Drawer & Tabs', () => {
       expect(row.querySelector('.width-input-group input[type="number"]')).toBeTruthy();
     });
 
+    const textRows = el.querySelectorAll('.compact-text-row');
+    textRows.forEach(row => {
+      expect(row.querySelector('input[type="color"]')).toBeTruthy();
+      const weightSelect = row.querySelector('select.text-weight-select') as HTMLSelectElement | null;
+      expect(weightSelect).toBeTruthy();
+      expect(Array.from(weightSelect!.options).map(opt => opt.value)).toEqual(['normal', 'semibold', 'bold']);
+      expect(row.querySelector('.width-input-group input[type="number"]')).toBeTruthy();
+    });
+
     const settingsLabels = Array.from(el.querySelectorAll('label')).map(e => e.textContent?.trim());
-    expect(settingsLabels).toContain('Text size');
     expect(settingsLabels).toContain('Frame color');
-    expect(settingsLabels).toContain('Data Box text size');
     expect(settingsLabels).toContain('Opacity');
 
     // Verify opacity controls are in percentage (0-100) with '%' unit label
@@ -916,9 +924,11 @@ describe('App Route Planner Drawer & Tabs', () => {
     expect((app as any).placingAtcSwitch()).toBe(false);
     expect((app as any).waypoints()[0].atcSwitch?.label).toContain('114.30');
 
-    // Table shows AIP and NOTAM badges and updates when NOTAM updates a frequency
+    // Table shows AIP, NOTAM, and color-coded Svc badges
     expect(el.querySelectorAll('.radio-freq-table tbody tr').length).toBeGreaterThan(50);
     expect(el.querySelectorAll('.source-badge.aip').length).toBeGreaterThan(50);
+    expect(el.querySelectorAll('.source-badge.svc-twr').length).toBeGreaterThan(0);
+    expect(el.querySelectorAll('.source-badge.svc-vor').length).toBeGreaterThan(0);
 
     (app as any).notamPasteText.set('A1001/26 LLAR TWR FREQ 120.75 CHANGED TO 126.100');
     (app as any).applyPastedNotams();

@@ -7,6 +7,18 @@ export interface AtcSwitchInfo {
   rotation?: number;
 }
 
+export interface AtisSwitchItem {
+  label: string;
+  lat: number;
+  lon: number;
+  pos?: { lat: number; lon: number };
+  rotation?: number;
+  width?: number;
+  height?: number;
+  tablePos?: { lat: number; lon: number };
+  tableRotation?: number;
+}
+
 export interface Waypoint {
   name: string;
   lat: number;

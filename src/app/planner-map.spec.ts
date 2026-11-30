@@ -126,9 +126,9 @@ describe('PlannerMap', () => {
     const icon = firstMarker.options.icon as L.DivIcon;
     const html = icon.options.html as string;
 
-    // Verify compact size
-    expect(html).toContain('width="52"');
-    expect(html).toContain('height="72"');
+    // Verify compact size at 100% (42x54)
+    expect(html).toContain('width="42"');
+    expect(html).toContain('height="54"');
 
     // Verify labels are removed
     expect(html).not.toContain('>HDG<');
@@ -149,21 +149,21 @@ describe('PlannerMap', () => {
 
     // Verify orange rotation handle in bottom right corner
     expect(html).toContain('nav-doghouse-rotate-handle');
-    // Verify doghouse row order (ETE, Altitude, Distance) and black text fill
-    const eteIdx = html.indexOf('y="31"');
-    const altIdx = html.indexOf('y="49"');
-    const distIdx = html.indexOf('y="67"');
+    // Verify doghouse row order (ETE, Altitude, Distance) without NM suffix and black text fill
+    const eteIdx = html.indexOf('y="19.5"');
+    const altIdx = html.indexOf('y="30.5"');
+    const distIdx = html.indexOf('y="41"');
     expect(eteIdx).toBeGreaterThan(-1);
     expect(altIdx).toBeGreaterThan(eteIdx);
     expect(distIdx).toBeGreaterThan(altIdx);
-    expect(html).toContain('y="31" text-anchor="middle" fill="#000000"');
-    expect(html).toContain('y="49" text-anchor="middle" fill="#000000"');
-    expect(html).toContain('y="67" text-anchor="middle" fill="#000000"');
+    expect(html).toContain('y="19.5" text-anchor="middle" fill="#000000"');
+    expect(html).toContain('y="30.5" text-anchor="middle" fill="#000000"');
+    expect(html).toContain('y="41" text-anchor="middle" fill="#000000"');
     expect(html.slice(altIdx, distIdx)).toContain("800'");
-    expect(html.slice(distIdx)).toContain('NM');
+    expect(html.slice(distIdx)).not.toContain('NM');
     expect(html).toContain('fill="#f97316"');
-    expect(html).toContain('cx="48.5"');
-    expect(html).toContain('cy="68.5"');
+    expect(html).toContain('cx="32"');
+    expect(html).toContain('cy="41.5"');
     // Default rotation aligns parallel with leg 1 heading (~15° True)
     expect(html).toContain('transform: rotate(15deg);');
   });
@@ -209,7 +209,7 @@ describe('PlannerMap', () => {
     expect(hadraHtml).toContain('class="wp-databox-ete"');
     expect(hadraHtml).not.toContain('2000 ft');
     expect(hadraHtml).toContain('background: #ffffff;');
-    expect(hadraHtml).toContain('border: 1.6px solid');
+    expect(hadraHtml).toContain('border: 1.5px solid');
     expect(hadraHtml).toContain('color: #0f172a;');
     expect(hadraHtml).toContain('color: #000000;');
     expect(hadraHtml).toContain('font-weight: 400;');
@@ -723,10 +723,14 @@ describe('PlannerMap', () => {
     expect(scaleBar).toBeTruthy();
     expect(scaleBar?.textContent).toContain('NM');
     expect((component as any).printScaleBarPx()).toBeGreaterThan(0);
+    const tickSpans = scaleBar?.querySelectorAll('.print-nm-scale-graphic span') ?? [];
+    expect(tickSpans.length).toBe((component as any).printScaleBarNm());
   });
 
   it('should use reduced wheel zoom sensitivity and suppress scroll zoom briefly after panning', () => {
     const map = (component as any).map as L.Map;
+    expect(map.options.zoomSnap).toBe(0.25);
+    expect(map.options.zoomDelta).toBe(0.25);
     expect(map.options.wheelPxPerZoomLevel).toBeGreaterThanOrEqual(180);
     expect(map.options.wheelDebounceTime).toBeGreaterThanOrEqual(100);
 
@@ -795,5 +799,39 @@ describe('PlannerMap', () => {
     const firstCheckbox = popup!.querySelector('input[type="checkbox"]') as HTMLInputElement;
     firstCheckbox.click();
     expect(emittedOverlay).toBeTruthy();
+  });
+
+  it('should place ATIS item anywhere on map directly as a rotatable and resizable 2-column ATIS table with connector line', () => {
+    fixture.componentRef.setInput('placingAtcSwitch', true);
+    fixture.componentRef.setInput('placingAtisMode', true);
+    fixture.detectChanges();
+
+    let addedPos: { lat: number; lon: number } | null = null;
+    component.atisItemAdded.subscribe((p) => { addedPos = p; });
+    const map = (component as any).map as L.Map;
+    map.fire('click', { latlng: L.latLng(32.11, 34.81) });
+    expect(addedPos).toEqual({ lat: 32.11, lon: 34.81 });
+
+    fixture.componentRef.setInput('atisItems', [
+      { label: 'LLBG ATIS Arr 132.50', lat: 32.11, lon: 34.81, width: 180, height: 240 },
+    ]);
+    fixture.detectChanges();
+
+    const atisLayerGroup = (component as any).atisLayerGroup as L.LayerGroup;
+    const markers = atisLayerGroup.getLayers().filter((l) => l instanceof L.Marker) as L.Marker[];
+    const polylines = atisLayerGroup.getLayers().filter((l) => l instanceof L.Polyline) as L.Polyline[];
+    expect(markers.length).toBe(1); // Directly places ATIS table (no separate ATIS label)
+    expect(polylines.length).toBe(1); // Connector line to selected map point
+
+    const tableHtml = (markers[0].options.icon as L.DivIcon).options.html as string;
+    expect(tableHtml).toContain('LLBG ATIS Arr 132.50');
+    expect(tableHtml).toContain('width: 180px; height: 240px;');
+    expect(tableHtml).toContain('atis-table-rotate-handle');
+    expect(tableHtml).toContain('atis-table-resize-handle');
+    expect(tableHtml).toContain('atis-table-remove-btn');
+    expect(tableHtml).not.toContain('atis-expand-btn');
+    ['ATIS', 'RWY', 'WIND', 'VIS', 'SKY', 'TEMP', 'DEW', 'QNH', 'RADIO'].forEach((k) => {
+      expect(tableHtml).toContain(`<td>${k}</td><td></td>`);
+    });
   });
 });

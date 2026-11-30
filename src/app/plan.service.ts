@@ -111,6 +111,40 @@ function cleanPlanData(plan: Partial<NavigationPlan>): any {
       return cleanVcp;
     });
   }
+  if (Array.isArray(plan.atisItems)) {
+    data.atisItems = plan.atisItems.slice(0, 50).map((a) => {
+      const cleanAtis: any = {
+        label: String(a.label || 'ATIS').trim().slice(0, 80),
+        lat: Number(Number(a.lat).toFixed(6)),
+        lon: Number(Number(a.lon).toFixed(6)),
+      };
+      if (a.pos && Number.isFinite(a.pos.lat) && Number.isFinite(a.pos.lon)) {
+        cleanAtis.pos = {
+          lat: Number(a.pos.lat.toFixed(6)),
+          lon: Number(a.pos.lon.toFixed(6)),
+        };
+      }
+      if (a.rotation !== undefined && Number.isFinite(a.rotation)) {
+        cleanAtis.rotation = Math.round(a.rotation);
+      }
+      if (a.width !== undefined && Number.isFinite(a.width)) {
+        cleanAtis.width = Math.round(a.width);
+      }
+      if (a.height !== undefined && Number.isFinite(a.height)) {
+        cleanAtis.height = Math.round(a.height);
+      }
+      if (a.tablePos && Number.isFinite(a.tablePos.lat) && Number.isFinite(a.tablePos.lon)) {
+        cleanAtis.tablePos = {
+          lat: Number(a.tablePos.lat.toFixed(6)),
+          lon: Number(a.tablePos.lon.toFixed(6)),
+        };
+      }
+      if (a.tableRotation !== undefined && Number.isFinite(a.tableRotation)) {
+        cleanAtis.tableRotation = Math.round(a.tableRotation);
+      }
+      return cleanAtis;
+    });
+  }
   return data;
 }
 

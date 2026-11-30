@@ -5,11 +5,13 @@
     <app-planner-map
       [waypoints]="waypoints()"
       [visualCheckPoints]="visualCheckPoints()"
+      [atisItems]="atisItems()"
       [legs]="legs()"
       [mapClickAdd]="plannerSettings().mapClickAdd"
       [mapFixed]="mapMode() === 'fixed'"
       [placingCheckPoint]="placingCheckPoint()"
       [placingAtcSwitch]="placingAtcSwitch()"
+      [placingAtisMode]="placingAtisMode()"
       [printMode]="printMode()"
       [settings]="plannerSettings()"
       [readOnly]="readOnly()"
@@ -32,6 +34,9 @@
       (wpDataBoxChanged)="onWpDataBoxChanged($event)"
       (atcSwitchRequested)="onAtcSwitchRequested($event)"
       (atcSwitchChanged)="onAtcSwitchChanged($event)"
+      (atisItemAdded)="onAtisItemAdded($event)"
+      (atisItemChanged)="onAtisItemChanged($event)"
+      (atisItemRemoved)="removeAtisItem($event)"
       (baseLayerChanged)="setBaseLayer($event)"
       (overlayLayerChanged)="setOverlayLayer($event.key, $event.value)"
       (printModeClosed)="printMode.set(false)"
@@ -406,12 +411,16 @@
                         <option [value]="entry.callsign + ' ' + entry.frequency">{{ entry.callsign }} ({{ entry.frequency }})</option>
                       }
                     </select>
-                    <button type="button" class="vcp-place-btn" [class.on]="placingAtcSwitch()" [disabled]="readOnly() || !waypoints().length" (click)="togglePlacingAtcSwitch()" title="Click a waypoint on the map to add an ATC Switch label">
+                    <button type="button" class="vcp-place-btn" [class.on]="placingAtcSwitch()" [disabled]="readOnly() || (!placingAtisMode() && !waypoints().length)" (click)="togglePlacingAtcSwitch()" title="Click on the map to add an ATC Switch or ATIS table">
                       {{ placingAtcSwitch() ? 'Cancel' : '+ ATC Switch' }}
                     </button>
                   </div>
                   @if (placingAtcSwitch()) {
-                    <p class="hint radio-hint">Click any waypoint circle on the map to attach "{{ selectedAtcSwitchTarget() }}".</p>
+                    @if (placingAtisMode()) {
+                      <p class="hint radio-hint">Click anywhere on the map (or any element) to attach ATIS "{{ selectedAtcSwitchTarget() }}" table.</p>
+                    } @else {
+                      <p class="hint radio-hint">Click any waypoint circle on the map to attach "{{ selectedAtcSwitchTarget() }}".</p>
+                    }
                   }
                   <ul class="wp-list atc-switch-list">
                     @for (w of waypoints(); track $index; let i = $index) {
@@ -423,6 +432,13 @@
                           <button type="button" class="icon-btn" [disabled]="readOnly()" (click)="removeAtcSwitch(i)" title="Remove ATC Switch" aria-label="Remove ATC switch on {{ w.name }}">✕</button>
                         </li>
                       }
+                    }
+                    @for (atis of atisItems(); track $index; let ai = $index) {
+                      <li class="wp-item">
+                        <button type="button" class="idx idx-link" (click)="focusMapOnPoint(atis.lat, atis.lon)" title="Focus map on ATIS">A{{ ai + 1 }}</button>
+                        <input class="name" [disabled]="readOnly()" maxlength="48" [value]="atis.label" (change)="editAtisLabel(ai, $any($event.target).value)" aria-label="ATIS label {{ ai + 1 }}" />
+                        <button type="button" class="icon-btn" [disabled]="readOnly()" (click)="removeAtisItem(ai)" title="Remove ATIS" aria-label="Remove ATIS {{ ai + 1 }}">✕</button>
+                      </li>
                     }
                   </ul>
                 }
@@ -461,7 +477,11 @@
                       @for (entry of atcFrequencies(); track entry.id) {
                         <tr [class.notam-updated]="entry.source === 'NOTAM'">
                           <td title="{{ entry.icao }} · {{ entry.callsign }}">{{ entry.callsign }}</td>
-                          <td>{{ entry.service }}</td>
+                          <td>
+                            <span [class]="'source-badge svc-' + entry.service.toLowerCase()">
+                              {{ entry.service }}
+                            </span>
+                          </td>
                           <td class="freq-cell">{{ entry.frequency }}</td>
                           <td>
                             <span class="source-badge" [class.notam]="entry.source === 'NOTAM'" [class.aip]="entry.source === 'AIP'" [title]="entry.notamNote || 'From Israel CAAI AIP'">
@@ -650,12 +670,27 @@
                     </div>
                   </div>
 
-                  <!-- Doghouse text size & opacity -->
+                  <!-- Doghouse text: color, weight, size in one row -->
+                  <div class="config-row compact-text-row">
+                    <span class="descriptor-label">Text</span>
+                    <div class="compact-controls">
+                      <input type="color" [value]="plannerSettings().doghouseTextColor" (change)="updatePlannerSetting('doghouseTextColor', $any($event.target).value)" title="Doghouse text color" aria-label="Doghouse text color" />
+                      <select id="cfg-doghouse-font-weight" class="text-weight-select" [value]="plannerSettings().doghouseFontWeight" (change)="updatePlannerSetting('doghouseFontWeight', $any($event.target).value)" title="Doghouse text weight" aria-label="Doghouse text weight">
+                        <option value="normal">Normal</option>
+                        <option value="semibold">Semibold</option>
+                        <option value="bold">Bold</option>
+                      </select>
+                      <div class="width-input-group">
+                        <input id="cfg-doghouse-text-size" type="number" min="5" max="18" step="1" [value]="plannerSettings().doghouseTextSize" (change)="updatePlannerSetting('doghouseTextSize', +$any($event.target).value)" title="Doghouse text size (px)" aria-label="Doghouse text size" />
+                        <span class="unit">px</span>
+                      </div>
+                    </div>
+                  </div>
                   <div class="config-row">
-                    <label for="cfg-doghouse-text-size">Text size</label>
+                    <label for="cfg-doghouse-size-pct">Box size</label>
                     <div class="field-with-unit">
-                      <input id="cfg-doghouse-text-size" type="number" min="8" max="18" step="1" [value]="plannerSettings().doghouseTextSize" (change)="updatePlannerSetting('doghouseTextSize', +$any($event.target).value)" />
-                      <span class="unit">px</span>
+                      <input id="cfg-doghouse-size-pct" type="number" min="50" max="250" step="5" [value]="plannerSettings().doghouseSizePct" (change)="updatePlannerSetting('doghouseSizePct', +$any($event.target).value)" />
+                      <span class="unit">%</span>
                     </div>
                   </div>
                   <div class="config-row">
@@ -664,14 +699,6 @@
                       <input id="cfg-doghouse-opacity" type="number" min="0" max="100" step="5" [value]="plannerSettings().doghouseOpacity" (change)="updatePlannerSetting('doghouseOpacity', +$any($event.target).value)" />
                       <span class="unit">%</span>
                     </div>
-                  </div>
-                  <div class="config-row">
-                    <label for="cfg-doghouse-font-weight">Text weight</label>
-                    <select id="cfg-doghouse-font-weight" class="text-weight-select" [value]="plannerSettings().doghouseFontWeight" (change)="updatePlannerSetting('doghouseFontWeight', $any($event.target).value)">
-                      <option value="normal">Normal</option>
-                      <option value="semibold">Semibold</option>
-                      <option value="bold">Bold</option>
-                    </select>
                   </div>
                 </div>
               </div>
@@ -695,11 +722,19 @@
                     <label for="cfg-wp-show-name">Show waypoint name</label>
                     <input id="cfg-wp-show-name" type="checkbox" [checked]="plannerSettings().waypointShowName" (change)="updatePlannerSetting('waypointShowName', $any($event.target).checked)" />
                   </div>
-                  <div class="config-row">
-                    <label for="cfg-wp-text-size">Data Box text size</label>
-                    <div class="field-with-unit">
-                      <input id="cfg-wp-text-size" type="number" min="8" max="18" step="1" [value]="plannerSettings().waypointTextSize" (change)="updatePlannerSetting('waypointTextSize', +$any($event.target).value)" />
-                      <span class="unit">px</span>
+                  <div class="config-row compact-text-row">
+                    <span class="descriptor-label">Text</span>
+                    <div class="compact-controls">
+                      <input type="color" [value]="plannerSettings().waypointTextColor" (change)="updatePlannerSetting('waypointTextColor', $any($event.target).value)" title="Data Box text color" aria-label="Data Box text color" />
+                      <select id="cfg-wp-font-weight" class="text-weight-select" [value]="plannerSettings().waypointFontWeight" (change)="updatePlannerSetting('waypointFontWeight', $any($event.target).value)" title="Data Box text weight" aria-label="Data Box text weight">
+                        <option value="normal">Normal</option>
+                        <option value="semibold">Semibold</option>
+                        <option value="bold">Bold</option>
+                      </select>
+                      <div class="width-input-group">
+                        <input id="cfg-wp-text-size" type="number" min="5" max="18" step="1" [value]="plannerSettings().waypointTextSize" (change)="updatePlannerSetting('waypointTextSize', +$any($event.target).value)" title="Data Box text size (px)" aria-label="Data Box text size" />
+                        <span class="unit">px</span>
+                      </div>
                     </div>
                   </div>
                   <div class="config-row">
@@ -708,14 +743,6 @@
                       <input id="cfg-wp-opacity" type="number" min="0" max="100" step="5" [value]="plannerSettings().waypointOpacity" (change)="updatePlannerSetting('waypointOpacity', +$any($event.target).value)" />
                       <span class="unit">%</span>
                     </div>
-                  </div>
-                  <div class="config-row">
-                    <label for="cfg-wp-font-weight">Data Box text weight</label>
-                    <select id="cfg-wp-font-weight" class="text-weight-select" [value]="plannerSettings().waypointFontWeight" (change)="updatePlannerSetting('waypointFontWeight', $any($event.target).value)">
-                      <option value="normal">Normal</option>
-                      <option value="semibold">Semibold</option>
-                      <option value="bold">Bold</option>
-                    </select>
                   </div>
                 </div>
               </div>
@@ -734,6 +761,43 @@
                   <div class="config-row">
                     <label for="cfg-vcp-color">Color</label>
                     <input id="cfg-vcp-color" type="color" [value]="plannerSettings().vcpColor" (change)="updatePlannerSetting('vcpColor', $any($event.target).value)" />
+                  </div>
+                  <div class="config-row compact-text-row">
+                    <span class="descriptor-label">Text</span>
+                    <div class="compact-controls">
+                      <input type="color" [value]="plannerSettings().vcpTextColor" (change)="updatePlannerSetting('vcpTextColor', $any($event.target).value)" title="Visual check point text color" aria-label="Visual check point text color" />
+                      <select id="cfg-vcp-font-weight" class="text-weight-select" [value]="plannerSettings().vcpFontWeight" (change)="updatePlannerSetting('vcpFontWeight', $any($event.target).value)" title="Visual check point text weight" aria-label="Visual check point text weight">
+                        <option value="normal">Normal</option>
+                        <option value="semibold">Semibold</option>
+                        <option value="bold">Bold</option>
+                      </select>
+                      <div class="width-input-group">
+                        <input id="cfg-vcp-text-size" type="number" min="5" max="18" step="1" [value]="plannerSettings().vcpTextSize" (change)="updatePlannerSetting('vcpTextSize', +$any($event.target).value)" title="Visual check point text size (px)" aria-label="Visual check point text size" />
+                        <span class="unit">px</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Radio / ATC Switch Category -->
+              <div class="settings-group">
+                <div class="group-title">Radio / ATC Switch</div>
+                <div class="config-grid">
+                  <div class="config-row compact-text-row">
+                    <span class="descriptor-label">Text</span>
+                    <div class="compact-controls">
+                      <input type="color" [value]="plannerSettings().atcSwitchTextColor" (change)="updatePlannerSetting('atcSwitchTextColor', $any($event.target).value)" title="ATC switch text color" aria-label="ATC switch text color" />
+                      <select id="cfg-atc-font-weight" class="text-weight-select" [value]="plannerSettings().atcSwitchFontWeight" (change)="updatePlannerSetting('atcSwitchFontWeight', $any($event.target).value)" title="ATC switch text weight" aria-label="ATC switch text weight">
+                        <option value="normal">Normal</option>
+                        <option value="semibold">Semibold</option>
+                        <option value="bold">Bold</option>
+                      </select>
+                      <div class="width-input-group">
+                        <input id="cfg-atc-text-size" type="number" min="5" max="18" step="1" [value]="plannerSettings().atcSwitchTextSize" (change)="updatePlannerSetting('atcSwitchTextSize', +$any($event.target).value)" title="ATC switch text size (px)" aria-label="ATC switch text size" />
+                        <span class="unit">px</span>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>

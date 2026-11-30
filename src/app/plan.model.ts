@@ -1,4 +1,4 @@
-import { VisualCheckPoint, Waypoint } from './route';
+import { AtisSwitchItem, VisualCheckPoint, Waypoint } from './route';
 import { Speeds, Wind } from './flight';
 
 export interface NavigationPlan {
@@ -15,4 +15,5 @@ export interface NavigationPlan {
   wind: Wind;
   waypoints: Waypoint[];
   visualCheckPoints?: VisualCheckPoint[];
+  atisItems?: AtisSwitchItem[];
 }

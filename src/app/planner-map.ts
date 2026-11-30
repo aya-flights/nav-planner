@@ -3,7 +3,7 @@ import {
   input, output, signal, viewChild
 } from '@angular/core';
 import * as L from 'leaflet';
-import { isAirportWaypoint, VisualCheckPoint, Waypoint } from './route';
+import { AtisSwitchItem, isAirportWaypoint, VisualCheckPoint, Waypoint } from './route';
 import { bearing, describeLegs, LegSummary } from './flight';
 import { CvfrReportingPoint, CvfrRoute, ISRAEL_CVFR_POINTS, ISRAEL_CVFR_ROUTES } from './cvfr-points';
 import { DashStyle, DEFAULT_PLANNER_SETTINGS, PlannerSettings } from './planner-settings';
@@ -37,10 +37,9 @@ export type PrintPreset = 'a4-landscape' | 'a4-portrait' | 'a3-landscape' | 'a3-
           <span>{{ printScaleBarNm() }} NM</span>
         </div>
         <div class="print-nm-scale-graphic" [style.width.px]="printScaleBarPx()">
-          <span class="seg-black"></span>
-          <span class="seg-white"></span>
-          <span class="seg-black"></span>
-          <span class="seg-white"></span>
+          @for (seg of printScaleBarSegments(); track seg) {
+            <span [class.seg-black]="seg % 2 === 0" [class.seg-white]="seg % 2 === 1"></span>
+          }
         </div>
       </div>
     </div>
@@ -180,20 +179,34 @@ export type PrintPreset = 'a4-landscape' | 'a4-portrait' | 'a3-landscape' | 'a3-
         box-shadow: none !important;
       }
       :host ::ng-deep .wp-planner-circle,
-      :host ::ng-deep .vcp-circle {
+      :host ::ng-deep .vcp-circle,
+      :host ::ng-deep .vcp-planner-circle {
+        background: transparent !important;
         box-shadow: none !important;
         filter: none !important;
+      }
+      :host ::ng-deep .vcp-planner-marker {
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
       }
       :host ::ng-deep .nav-doghouse-container,
       :host ::ng-deep .wp-databox-container,
       :host ::ng-deep .vcp-label-container,
-      :host ::ng-deep .atc-switch-wrapper {
-      position: relative;
-      display: inline-block;
-    }
-    :host ::ng-deep .atc-switch-card {
+      :host ::ng-deep .atc-switch-card,
+      :host ::ng-deep .atis-table-card {
         filter: none !important;
         box-shadow: none !important;
+      }
+      :host ::ng-deep .nav-doghouse-rotate-handle,
+      :host ::ng-deep .wp-databox-rotate-handle,
+      :host ::ng-deep .vcp-label-rotate-handle,
+      :host ::ng-deep .vcp-circle-resize-handle,
+      :host ::ng-deep .atc-switch-rotate-handle,
+      :host ::ng-deep .atis-table-rotate-handle,
+      :host ::ng-deep .atis-table-resize-handle,
+      :host ::ng-deep .atis-table-remove-btn {
+        display: none !important;
       }
       .print-clip-wrapper.printing-now .print-nm-scale-bar {
         display: flex !important;
@@ -227,6 +240,11 @@ export type PrintPreset = 'a4-landscape' | 'a4-portrait' | 'a3-landscape' | 'a3-
       .print-nm-scale-graphic span {
         flex: 1;
         height: 100%;
+        border-right: 1px solid #000000;
+        box-sizing: border-box;
+      }
+      .print-nm-scale-graphic span:last-child {
+        border-right: none;
       }
       .print-nm-scale-graphic .seg-black {
         background: #000000;
@@ -445,26 +463,106 @@ export type PrintPreset = 'a4-landscape' | 'a4-portrait' | 'a3-landscape' | 'a3-
     :host ::ng-deep .atc-switch-card {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
+      gap: 3px;
       background: #fef9c3;
       color: #000000;
-      border: 2px solid #7c3aed;
-      border-radius: 5px;
-      padding: 2px 6px;
+      border: 1.5px solid #7c3aed;
+      border-radius: 4px;
+      padding: 1px 4px;
       font-family: system-ui, -apple-system, sans-serif;
-      font-size: 11px;
+      font-size: 6px;
       font-weight: 700;
       white-space: nowrap;
-      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
     }
     :host ::ng-deep .atc-switch-tag {
       background: #7c3aed;
       color: #ffffff;
-      border-radius: 3px;
-      padding: 1px 4px;
-      font-size: 9px;
+      border-radius: 2px;
+      padding: 0 3px;
+      font-size: 5px;
       font-weight: 800;
       letter-spacing: 0.03em;
+    }
+    :host ::ng-deep .atis-table-icon {
+      background: transparent;
+      border: none;
+      cursor: grab;
+    }
+    :host ::ng-deep .atis-table-icon:active {
+      cursor: grabbing;
+    }
+    :host ::ng-deep .atis-table-wrapper {
+      position: relative;
+      display: inline-block;
+    }
+    :host ::ng-deep .atis-table-card {
+      display: flex;
+      flex-direction: column;
+      box-sizing: border-box;
+      background: #ffffff;
+      color: #000000;
+      border: 1.5px solid #000000;
+      border-radius: 4px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size: 10px;
+      overflow: hidden;
+    }
+    :host ::ng-deep .atis-table-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+      gap: 6px;
+      background: #fef9c3;
+      border-bottom: 1.5px solid #000000;
+      padding: 2px 5px;
+      font-weight: 700;
+      font-size: inherit;
+    }
+    :host ::ng-deep .atis-table-head span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    :host ::ng-deep .atis-table-remove-btn {
+      background: transparent;
+      border: none;
+      color: #b91c1c;
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 1;
+      padding: 0 2px;
+      cursor: pointer;
+      pointer-events: all;
+      flex-shrink: 0;
+    }
+    :host ::ng-deep .atis-table {
+      width: 100%;
+      flex: 1;
+      height: 100%;
+      table-layout: fixed;
+      border-collapse: collapse;
+    }
+    :host ::ng-deep .atis-table td {
+      border-top: 1px solid #475569;
+      padding: 1px 4px;
+      color: #000000;
+    }
+    :host ::ng-deep .atis-table td:first-child {
+      font-weight: 700;
+      border-right: 1px solid #475569;
+      width: 38%;
+      background: #f8fafc;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    :host ::ng-deep .atis-table td:last-child {
+      width: 62%;
+    }
+    :host ::ng-deep .atis-table tr:first-child td {
+      border-top: none;
     }
     :host ::ng-deep .wp-planner-circle {
       width: 20px;
@@ -631,7 +729,8 @@ export type PrintPreset = 'a4-landscape' | 'a4-portrait' | 'a3-landscape' | 'a3-
       z-index: 1000;
     }
     :host ::ng-deep .wp-databox-rotate-handle,
-    :host ::ng-deep .atc-switch-rotate-handle {
+    :host ::ng-deep .atc-switch-rotate-handle,
+    :host ::ng-deep .atis-table-rotate-handle {
       position: absolute;
       bottom: -3px;
       right: -3px;
@@ -648,13 +747,40 @@ export type PrintPreset = 'a4-landscape' | 'a4-portrait' | 'a3-landscape' | 'a3-
       box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
       z-index: 10;
     }
+    :host ::ng-deep .atis-table-rotate-handle {
+      left: -4px;
+      right: auto;
+      bottom: -4px;
+    }
+    :host ::ng-deep .atis-table-resize-handle {
+      position: absolute;
+      bottom: -4px;
+      right: -4px;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #2563eb;
+      border: 1.5px solid #ffffff;
+      box-sizing: border-box;
+      cursor: nwse-resize;
+      pointer-events: all;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+      z-index: 12;
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+    :host ::ng-deep .atis-table-resize-handle:hover {
+      background: #1d4ed8;
+      transform: scale(1.25);
+    }
     :host ::ng-deep .wp-databox-rotate-handle:hover,
-    :host ::ng-deep .atc-switch-rotate-handle:hover {
+    :host ::ng-deep .atc-switch-rotate-handle:hover,
+    :host ::ng-deep .atis-table-rotate-handle:hover {
       background: #ea580c;
       transform: scale(1.35);
     }
     :host ::ng-deep .wp-databox-rotate-handle:active,
-    :host ::ng-deep .atc-switch-rotate-handle:active {
+    :host ::ng-deep .atc-switch-rotate-handle:active,
+    :host ::ng-deep .atis-table-rotate-handle:active {
       cursor: grabbing;
     }
     :host ::ng-deep .leg-minute-tick {
@@ -740,12 +866,14 @@ export type PrintPreset = 'a4-landscape' | 'a4-portrait' | 'a3-landscape' | 'a3-
 export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
   readonly waypoints = input<Waypoint[]>([]);
   readonly visualCheckPoints = input<VisualCheckPoint[]>([]);
+  readonly atisItems = input<AtisSwitchItem[]>([]);
   readonly legs = input<LegSummary[]>([]);
   readonly showDoghouses = input(true);
   readonly mapClickAdd = input(true);
   readonly mapFixed = input(false);
   readonly placingCheckPoint = input(false);
   readonly placingAtcSwitch = input(false);
+  readonly placingAtisMode = input(false);
   readonly printMode = input(false);
   readonly showCvfrPoints = input(true);
   readonly showCvfrRoutes = input(true);
@@ -773,6 +901,15 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
   readonly wpDataBoxChanged = output<{ wpIndex: number; lat: number; lon: number; rotation: number }>();
   readonly atcSwitchRequested = output<number>();
   readonly atcSwitchChanged = output<{ wpIndex: number; lat: number; lon: number; rotation: number }>();
+  readonly atisItemAdded = output<{ lat: number; lon: number }>();
+  readonly atisItemChanged = output<{
+    index: number;
+    pos?: { lat: number; lon: number };
+    rotation?: number;
+    width?: number;
+    height?: number;
+  }>();
+  readonly atisItemRemoved = output<number>();
   readonly baseLayerChanged = output<string>();
   readonly overlayLayerChanged = output<{ key: 'showIsraelCvfrPoints' | 'showIsraelCvfrRoutes' | 'showNavDoghouses' | 'showWaypointDataBoxes' | 'showVisualCheckPoints'; value: boolean }>();
   readonly printModeClosed = output<void>();
@@ -794,6 +931,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
   protected readonly printMapHeight = signal(700);
   protected readonly printScaleBarNm = signal(5);
   protected readonly printScaleBarPx = signal(100);
+  protected readonly printScaleBarSegments = signal<number[]>([0, 1, 2, 3, 4]);
 
   protected printPresetLabel(): string {
     switch (this.printPreset()) {
@@ -974,12 +1112,14 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
   private vcpLayerGroup = L.layerGroup();
   private wpDataBoxLayerGroup = L.layerGroup();
   private atcSwitchLayerGroup = L.layerGroup();
+  private atisLayerGroup = L.layerGroup();
   private legTicksLayerGroup = L.layerGroup();
   private legGuidesLayerGroup = L.layerGroup();
   private wpDataBoxPositions = new Map<string, L.LatLng>();
   private wpDataBoxOffsets = new Map<string, { x: number; y: number }>();
   private wpDataBoxRotations = new Map<string, number>();
   private atcSwitchRotations = new Map<number, number>();
+  private atisRotations = new Map<number, number>();
   private wpDataBoxEntries: Array<{
     wpIndex: number;
     wpKey: string;
@@ -1031,6 +1171,9 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
     }
     if (changes['visualCheckPoints'] || changes['settings'] || changes['readOnly'] || changes['hasActivePlan']) {
       this.renderVisualCheckPoints();
+    }
+    if (changes['atisItems'] || changes['readOnly'] || changes['hasActivePlan']) {
+      this.renderAtisItems();
     }
     if (changes['placingCheckPoint']) {
       this.updatePlacingCursor();
@@ -1180,6 +1323,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
     initialLayers.push(this.legTicksLayerGroup);
     initialLayers.push(this.legGuidesLayerGroup);
     initialLayers.push(this.atcSwitchLayerGroup);
+    initialLayers.push(this.atisLayerGroup);
     if (this.showVisualCheckPoints()) initialLayers.push(this.vcpLayerGroup);
 
     this.map = L.map(el, {
@@ -1187,6 +1331,8 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
       zoom: 10,
       layers: initialLayers,
       zoomControl: false,
+      zoomSnap: 0.25,
+      zoomDelta: 0.25,
       wheelPxPerZoomLevel: 240,
       wheelDebounceTime: 120,
     });
@@ -1263,14 +1409,19 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
     this.buildCvfrRoutesLayer();
     this.syncAnnotationsFromWaypoints();
     this.renderVisualCheckPoints();
+    this.renderAtisItems();
     this.updatePlacingCursor();
 
-    // Map click to add visual check point or waypoint
+    // Map click to add visual check point, ATIS switch, or waypoint
     this.map.on('click', (e: L.LeafletMouseEvent) => {
       this.layersMenuOpen.set(false);
       if (this.readOnly() || !this.hasActivePlan()) return;
       const lat = Number(e.latlng.lat.toFixed(5));
       const lon = Number(e.latlng.lng.toFixed(5));
+      if (this.placingAtcSwitch() && this.placingAtisMode()) {
+        this.atisItemAdded.emit({ lat, lon });
+        return;
+      }
       if (this.placingCheckPoint()) {
         const currentVcp = this.visualCheckPoints();
         this.checkPointAdded.emit({
@@ -1402,10 +1553,14 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
         offset: [0, -10],
       });
 
-      // Click CVFR point: Add or snap to route
+      // Click CVFR point: Add or snap to route (or place ATIS if in ATIS mode)
       marker.on('click', (e: L.LeafletMouseEvent) => {
         L.DomEvent.stopPropagation(e);
         if (this.readOnly() || !this.hasActivePlan()) return;
+        if (this.placingAtcSwitch() && this.placingAtisMode()) {
+          this.atisItemAdded.emit({ lat: pt.lat, lon: pt.lon });
+          return;
+        }
         const current = this.waypoints();
         // Parse altitude restriction if available
         let altFt = current.at(-1)?.altFt ?? 1500;
@@ -1632,8 +1787,9 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
         const defaultRotation = this.getWpDataBoxDefaultRotation(idx, wps);
         const rotationDeg = this.wpDataBoxRotations.get(wpKey) ?? wp.dataBoxRotation ?? defaultRotation;
         const wpOpacity = (cfg.waypointOpacity > 1 ? cfg.waypointOpacity / 100 : cfg.waypointOpacity).toFixed(2);
-        const textSize = cfg.waypointTextSize || 12;
+        const textSize = cfg.waypointTextSize || 6;
         const wpWeight = cfg.waypointFontWeight === 'bold' ? '700' : (cfg.waypointFontWeight === 'semibold' ? '600' : '400');
+        const wpTextColor = cfg.waypointTextColor || '#0f172a';
 
         // Dashed connector line between waypoint circle and databox (visible only while dragging)
         leaderLine = L.polyline([wpLatLng, dataBoxPos], {
@@ -1655,12 +1811,12 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
             <div class="wp-databox-container" style="transform: rotate(${rotationDeg}deg); opacity: ${wpOpacity};">
               <div class="wp-databox-card" style="
                 background: #ffffff;
-                border: 1.6px solid ${cfg.waypointFrameColor};
-                border-radius: 4px;
-                padding: 4px 8px;
+                border: 1.5px solid ${cfg.waypointFrameColor};
+                border-radius: 3px;
+                padding: 2px 5px;
                 font-size: ${textSize}px;
                 font-family: system-ui, -apple-system, sans-serif;
-                color: #0f172a;
+                color: ${wpTextColor};
                 box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
                 display: inline-flex;
                 flex-direction: column;
@@ -1767,7 +1923,11 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
       marker.on('click', (e) => {
         if (this.placingAtcSwitch()) {
           L.DomEvent.stopPropagation(e);
-          this.atcSwitchRequested.emit(idx);
+          if (this.placingAtisMode()) {
+            this.atisItemAdded.emit({ lat: wp.lat, lon: wp.lon });
+          } else {
+            this.atcSwitchRequested.emit(idx);
+          }
         }
       });
 
@@ -1798,12 +1958,16 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
           .replace(/&/g, '&amp;')
           .replace(/</g, '&lt;')
           .replace(/>/g, '&gt;');
+        const atcTextSize = cfg.atcSwitchTextSize || 6;
+        const atcTagSize = Math.max(5, atcTextSize - 1);
+        const atcTextColor = cfg.atcSwitchTextColor || '#000000';
+        const atcWeight = cfg.atcSwitchFontWeight === 'bold' ? '700' : (cfg.atcSwitchFontWeight === 'semibold' ? '600' : '400');
         const swRotateHandleHtml = canInteractWithBox ? '<div class="atc-switch-rotate-handle" title="Drag to rotate"></div>' : '';
         const swIcon = L.divIcon({
           className: 'atc-switch-icon',
-          html: `<div class="atc-switch-wrapper" style="transform: rotate(${swRotation}deg); transform-origin: center;"><div class="atc-switch-card"><span class="atc-switch-tag">ATC</span><span>${safeLabel}</span></div>${swRotateHandleHtml}</div>`,
-          iconSize: [140, 24],
-          iconAnchor: [70, 12],
+          html: `<div class="atc-switch-wrapper" style="transform: rotate(${swRotation}deg); transform-origin: center;"><div class="atc-switch-card" style="font-size: ${atcTextSize}px; color: ${atcTextColor}; font-weight: ${atcWeight};"><span class="atc-switch-tag" style="font-size: ${atcTagSize}px;">ATC</span><span>${safeLabel}</span></div>${swRotateHandleHtml}</div>`,
+          iconSize: [90, 16],
+          iconAnchor: [45, 8],
         });
         const swMarker = L.marker(swPos, {
           icon: swIcon,
@@ -1885,48 +2049,52 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
         const canInteractWithDoghouse = this.hasActivePlan() || this.readOnly();
 
         // Doghouse font size and weight calculations
-        const baseFs = cfg.doghouseTextSize; // default 11
+        const baseFs = cfg.doghouseTextSize || 6;
         const hdgFs = baseFs;
-        const altFs = Math.max(8, baseFs - 0.5);
-        const distFs = Math.max(8, baseFs - 1);
-        const eteFs = Math.max(8, baseFs - 1);
+        const altFs = Math.max(5, baseFs - 0.5);
+        const distFs = Math.max(5, baseFs - 0.5);
+        const eteFs = Math.max(5, baseFs - 0.5);
         const doghouseWeight = cfg.doghouseFontWeight === 'bold' ? '700' : (cfg.doghouseFontWeight === 'semibold' ? '600' : '400');
+        const dhTextColor = cfg.doghouseTextColor || '#000000';
 
         // Frame stroke dasharray
         const frameStrokeDash = cfg.doghouseFrameStyle === 'dashed' ? 'stroke-dasharray="4, 3"' : (cfg.doghouseFrameStyle === 'dotted' ? 'stroke-dasharray="2, 2"' : '');
-        const frameWidth = cfg.doghouseFrameWidth || 1.6;
+        const frameWidth = cfg.doghouseFrameWidth || 1.4;
 
+        const dhScale = Math.max(0.5, Math.min(2.5, (cfg.doghouseSizePct ?? 100) / 100));
+        const dhW = Math.round(42 * dhScale);
+        const dhH = Math.round(54 * dhScale);
         const doghouseOpacityVal = (cfg.doghouseOpacity > 1 ? cfg.doghouseOpacity / 100 : cfg.doghouseOpacity).toFixed(2);
         const doghouseSvg = `
           <div class="nav-doghouse-container" style="transform: rotate(${rotationDeg}deg); opacity: ${doghouseOpacityVal};">
-            <svg width="52" height="72" viewBox="0 0 52 72" style="overflow: visible; display: block;">
+            <svg width="${dhW}" height="${dhH}" viewBox="0 0 34 44" style="overflow: visible; display: block;">
               <!-- Outer card background -->
-              <path d="M 26,2 L 50,18 L 50,69 A 3,3 0 0,1 47,72 L 5,72 A 3,3 0 0,1 2,69 L 2,18 Z"
+              <path d="M 17,1 L 33,11 L 33,41 A 2,2 0 0,1 31,43 L 3,43 A 2,2 0 0,1 1,41 L 1,11 Z"
                     fill="#ffffff" stroke="${cfg.doghouseFrameColor}" stroke-width="${frameWidth}" ${frameStrokeDash} stroke-linejoin="round"/>
 
               <!-- Peaked attic header (Heading without leading zero) -->
-              <path d="M 26,2 L 50,18 L 2,18 Z" fill="${cfg.doghouseFrameColor}"/>
-              <text x="26" y="14.5" text-anchor="middle" fill="#ffffff" font-size="${hdgFs}" font-weight="${doghouseWeight}"
+              <path d="M 17,1 L 33,11 L 1,11 Z" fill="${cfg.doghouseFrameColor}"/>
+              <text x="17" y="9.5" text-anchor="middle" fill="#ffffff" font-size="${hdgFs}" font-weight="${doghouseWeight}"
                     font-family="system-ui, -apple-system, sans-serif">${hdgNumber}</text>
 
               <!-- Row 1: ETE rectangle -->
-              <line x1="2" y1="18" x2="50" y2="18" stroke="${cfg.doghouseFrameColor}" stroke-width="1.2" ${frameStrokeDash}/>
-              <text x="26" y="31" text-anchor="middle" fill="#000000" font-size="${eteFs}" font-weight="${doghouseWeight}"
+              <line x1="1" y1="11" x2="33" y2="11" stroke="${cfg.doghouseFrameColor}" stroke-width="1" ${frameStrokeDash}/>
+              <text x="17" y="19.5" text-anchor="middle" fill="${dhTextColor}" font-size="${eteFs}" font-weight="${doghouseWeight}"
                     font-family="system-ui, -apple-system, sans-serif">${eteFormatted}</text>
 
               <!-- Row 2: Altitude rectangle -->
-              <line x1="2" y1="36" x2="50" y2="36" stroke="#e2e8f0" stroke-width="1"/>
-              <text x="26" y="49" text-anchor="middle" fill="#000000" font-size="${altFs}" font-weight="${doghouseWeight}"
+              <line x1="1" y1="22" x2="33" y2="22" stroke="#e2e8f0" stroke-width="0.8"/>
+              <text x="17" y="30.5" text-anchor="middle" fill="${dhTextColor}" font-size="${altFs}" font-weight="${doghouseWeight}"
                     font-family="system-ui, -apple-system, sans-serif">${Math.round(legAlt).toLocaleString()}'</text>
 
-              <!-- Row 3: Distance rectangle -->
-              <line x1="2" y1="54" x2="50" y2="54" stroke="#e2e8f0" stroke-width="1"/>
-              <text x="26" y="67" text-anchor="middle" fill="#000000" font-size="${distFs}" font-weight="${doghouseWeight}"
-                    font-family="system-ui, -apple-system, sans-serif">${leg.distanceNm.toFixed(1)} NM</text>
+              <!-- Row 3: Distance rectangle (no NM suffix) -->
+              <line x1="1" y1="33" x2="33" y2="33" stroke="#e2e8f0" stroke-width="0.8"/>
+              <text x="17" y="41" text-anchor="middle" fill="${dhTextColor}" font-size="${distFs}" font-weight="${doghouseWeight}"
+                    font-family="system-ui, -apple-system, sans-serif">${leg.distanceNm.toFixed(1)}</text>
 
               <!-- Orange rotation handle in bottom-right corner -->
-              ${canInteractWithDoghouse ? `<circle class="nav-doghouse-rotate-handle" cx="48.5" cy="68.5" r="4"
-                      fill="#f97316" stroke="#ffffff" stroke-width="1.5"
+              ${canInteractWithDoghouse ? `<circle class="nav-doghouse-rotate-handle" cx="32" cy="41.5" r="3"
+                      fill="#f97316" stroke="#ffffff" stroke-width="1.2"
                       style="cursor: grab; pointer-events: all;">
                 <title>Drag to rotate</title>
               </circle>` : ''}
@@ -1937,8 +2105,8 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
         const icon = L.divIcon({
           className: 'nav-doghouse-icon',
           html: doghouseSvg,
-          iconSize: [52, 72],
-          iconAnchor: [26, 36],
+          iconSize: [dhW, dhH],
+          iconAnchor: [Math.round(dhW / 2), Math.round(dhH / 2)],
         });
 
         const marker = L.marker(markerPos, {
@@ -2583,20 +2751,20 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
     const metersPerPx = (156543.03392 * Math.cos((centerLat * Math.PI) / 180)) / Math.pow(2, z);
     // Approximate eye altitude above ground for a 60° vertical FOV: 0.5 / tan(30°) ≈ 0.866
     const altM = 0.866025 * viewportH * metersPerPx;
-    this.zoomLevel.set(Math.round(z * 10) / 10);
+    this.zoomLevel.set(Math.round(z * 100) / 100);
     this.viewAltFt.set(Math.max(0, Math.round(altM * 3.28084)));
     this.updateNmScaleBar(metersPerPx);
   }
 
   private updateNmScaleBar(metersPerPx: number): void {
-    const niceNmSteps = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500];
+    const niceNmSteps = [1, 2, 3, 4, 5, 6, 8, 10, 15, 20, 25, 50, 100];
     const pxPerNm = 1852 / Math.max(0.0001, metersPerPx);
     const targetBarPx = 110;
     let chosenNm = niceNmSteps[0];
     let bestDiff = Infinity;
     for (const nm of niceNmSteps) {
       const w = nm * pxPerNm;
-      if (w >= 45 && w <= 190) {
+      if (w >= 40 && w <= 220) {
         const diff = Math.abs(w - targetBarPx);
         if (diff < bestDiff) {
           bestDiff = diff;
@@ -2606,6 +2774,8 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
     }
     this.printScaleBarNm.set(chosenNm);
     this.printScaleBarPx.set(Math.max(30, Math.round(chosenNm * pxPerNm)));
+    const tickCount = Math.min(25, Math.max(1, Math.round(chosenNm)));
+    this.printScaleBarSegments.set(Array.from({ length: tickCount }, (_, i) => i));
   }
 
   focusPoint(lat: number, lon: number): void {
@@ -2655,6 +2825,257 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
     const aPt = this.map.latLngToLayerPoint(anchor);
     const pPt = this.map.latLngToLayerPoint(pos);
     return { x: pPt.x - aPt.x, y: pPt.y - aPt.y };
+  }
+
+  private renderAtisItems(): void {
+    if (!this.map) return;
+    this.atisLayerGroup.clearLayers();
+    const items = this.atisItems() || [];
+    const canInteract = !this.readOnly() && this.hasActivePlan();
+    const atisRows = ['ATIS', 'RWY', 'WIND', 'VIS', 'SKY', 'TEMP', 'DEW', 'QNH', 'RADIO'];
+
+    items.forEach((item, idx) => {
+      const anchor = L.latLng(item.lat, item.lon);
+      const tablePos = item.pos
+        ? L.latLng(item.pos.lat, item.pos.lon)
+        : item.tablePos
+          ? L.latLng(item.tablePos.lat, item.tablePos.lon)
+          : L.latLng(item.lat + 0.012, item.lon - 0.012);
+      const rot = this.atisRotations.get(idx) ?? item.rotation ?? item.tableRotation ?? 0;
+      this.atisRotations.set(idx, rot);
+
+      const width = Math.max(90, Math.min(360, Math.round(item.width ?? 134)));
+      const height = Math.max(110, Math.min(450, Math.round(item.height ?? 198)));
+      const fontScale = Math.min(width / 134, height / 198);
+      const fontSize = Math.max(7, Math.min(16, Math.round(10 * fontScale * 10) / 10));
+
+      const line = L.polyline([anchor, tablePos], {
+        color: '#7c3aed',
+        weight: 1.5,
+        dashArray: '4, 4',
+      });
+      this.atisLayerGroup.addLayer(line);
+
+      const safeLabel = (item.label || 'ATIS')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+      const rowsHtml = atisRows.map((r) => `<tr><td>${r}</td><td></td></tr>`).join('');
+      const removeBtnHtml = canInteract ? '<button type="button" class="atis-table-remove-btn" title="Remove ATIS table">✕</button>' : '';
+      const tableRotHandleHtml = canInteract ? '<div class="atis-table-rotate-handle" title="Drag to rotate"></div>' : '';
+      const tableResizeHandleHtml = canInteract ? '<div class="atis-table-resize-handle" title="Drag to resize"></div>' : '';
+
+      const tableIcon = L.divIcon({
+        className: 'atis-table-icon',
+        html: `<div class="atis-table-wrapper" style="transform: rotate(${rot}deg); transform-origin: center;"><div class="atis-table-card" style="width: ${width}px; height: ${height}px; font-size: ${fontSize}px;"><div class="atis-table-head"><span>${safeLabel}</span>${removeBtnHtml}</div><table class="atis-table"><tbody>${rowsHtml}</tbody></table></div>${tableRotHandleHtml}${tableResizeHandleHtml}</div>`,
+        iconSize: [width, height],
+        iconAnchor: [Math.round(width / 2), Math.round(height / 2)],
+      });
+      const tableMarker = L.marker(tablePos, {
+        icon: tableIcon,
+        draggable: canInteract,
+        autoPan: canInteract,
+        zIndexOffset: 565,
+      });
+
+      const bindRemove = () => {
+        const el = tableMarker.getElement();
+        const btn = el?.querySelector('.atis-table-remove-btn') as HTMLButtonElement | null;
+        if (!btn) return;
+        L.DomEvent.disableClickPropagation(btn);
+        btn.onclick = (ev) => {
+          ev.stopPropagation();
+          this.atisItemRemoved.emit(idx);
+        };
+      };
+      tableMarker.on('add', bindRemove);
+      setTimeout(bindRemove, 0);
+
+      tableMarker.on('drag', (e: L.LeafletEvent) => {
+        line.setLatLngs([anchor, (e.target as L.Marker).getLatLng()]);
+      });
+      tableMarker.on('dragend', (e: L.LeafletEvent) => {
+        const p = (e.target as L.Marker).getLatLng();
+        line.setLatLngs([anchor, p]);
+        if (canInteract) {
+          this.atisItemChanged.emit({
+            index: idx,
+            pos: { lat: Number(p.lat.toFixed(6)), lon: Number(p.lng.toFixed(6)) },
+            rotation: this.atisRotations.get(idx) ?? rot,
+          });
+        }
+      });
+      this.atisLayerGroup.addLayer(tableMarker);
+      if (canInteract) {
+        this.attachRotateHandleForMarker(
+          tableMarker,
+          '.atis-table-wrapper',
+          '.atis-table-rotate-handle',
+          () => this.atisRotations.get(idx) ?? rot,
+          (nextRot, pos) => {
+            this.atisRotations.set(idx, nextRot);
+            this.atisItemChanged.emit({
+              index: idx,
+              pos: { lat: Number(pos.lat.toFixed(6)), lon: Number(pos.lng.toFixed(6)) },
+              rotation: nextRot,
+            });
+          },
+        );
+        this.attachAtisTableResizeHandle(tableMarker, idx, width, height, () => this.atisRotations.get(idx) ?? rot);
+      }
+    });
+  }
+
+  private attachAtisTableResizeHandle(
+    marker: L.Marker,
+    index: number,
+    initialWidth: number,
+    initialHeight: number,
+    getRotation: () => number,
+  ): void {
+    const bindHandle = () => {
+      const el = marker.getElement();
+      if (!el) return;
+      const handle = el.querySelector('.atis-table-resize-handle') as HTMLElement | null;
+      const card = el.querySelector('.atis-table-card') as HTMLElement | null;
+      if (!handle || !card) return;
+
+      L.DomEvent.disableClickPropagation(handle);
+      L.DomEvent.disableScrollPropagation(handle);
+
+      const onStart = (e: MouseEvent | TouchEvent) => {
+        L.DomEvent.stopPropagation(e);
+        L.DomEvent.preventDefault(e);
+        marker.dragging?.disable();
+        this.map?.dragging?.disable();
+
+        const startX = 'touches' in e ? e.touches[0].clientX : (e as MouseEvent).clientX;
+        const startY = 'touches' in e ? e.touches[0].clientY : (e as MouseEvent).clientY;
+        const startW = card.offsetWidth || initialWidth;
+        const startH = card.offsetHeight || initialHeight;
+        let currentW = startW;
+        let currentH = startH;
+
+        const rad = (getRotation() * Math.PI) / 180;
+        const cos = Math.cos(rad);
+        const sin = Math.sin(rad);
+
+        const onMove = (moveEv: MouseEvent | TouchEvent) => {
+          L.DomEvent.stopPropagation(moveEv);
+          const clientX = 'touches' in moveEv ? moveEv.touches[0].clientX : (moveEv as MouseEvent).clientX;
+          const clientY = 'touches' in moveEv ? moveEv.touches[0].clientY : (moveEv as MouseEvent).clientY;
+          const dx = clientX - startX;
+          const dy = clientY - startY;
+          const localDx = dx * cos + dy * sin;
+          const localDy = -dx * sin + dy * cos;
+
+          currentW = Math.max(90, Math.min(360, Math.round(startW + localDx)));
+          currentH = Math.max(110, Math.min(450, Math.round(startH + localDy)));
+          const fontScale = Math.min(currentW / 134, currentH / 198);
+          const fontSize = Math.max(7, Math.min(16, Math.round(10 * fontScale * 10) / 10));
+
+          card.style.width = `${currentW}px`;
+          card.style.height = `${currentH}px`;
+          card.style.fontSize = `${fontSize}px`;
+        };
+
+        const onEnd = (endEv: MouseEvent | TouchEvent) => {
+          L.DomEvent.stopPropagation(endEv);
+          window.removeEventListener('mousemove', onMove);
+          window.removeEventListener('mouseup', onEnd);
+          window.removeEventListener('touchmove', onMove);
+          window.removeEventListener('touchend', onEnd);
+          marker.dragging?.enable();
+          this.map?.dragging?.enable();
+          this.atisItemChanged.emit({
+            index,
+            width: currentW,
+            height: currentH,
+          });
+        };
+
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup', onEnd);
+        window.addEventListener('touchmove', onMove, { passive: false });
+        window.addEventListener('touchend', onEnd);
+      };
+
+      handle.addEventListener('mousedown', onStart);
+      handle.addEventListener('touchstart', onStart, { passive: false });
+    };
+
+    marker.on('add', bindHandle);
+    setTimeout(bindHandle, 0);
+  }
+
+  private attachRotateHandleForMarker(
+    marker: L.Marker,
+    containerSel: string,
+    handleSel: string,
+    getInitialRotation: () => number,
+    onComplete: (nextRotation: number, pos: L.LatLng) => void,
+  ): void {
+    const bindHandle = () => {
+      const el = marker.getElement();
+      if (!el) return;
+      const handle = el.querySelector(handleSel) as HTMLElement | null;
+      const container = el.querySelector(containerSel) as HTMLElement | null;
+      if (!handle || !container) return;
+
+      L.DomEvent.disableClickPropagation(handle);
+      L.DomEvent.disableScrollPropagation(handle);
+
+      const onStart = (e: MouseEvent | TouchEvent) => {
+        L.DomEvent.stopPropagation(e);
+        L.DomEvent.preventDefault(e);
+        marker.dragging?.disable();
+        this.map?.dragging?.disable();
+
+        const rect = container.getBoundingClientRect();
+        const centerX = rect.left + rect.width / 2;
+        const centerY = rect.top + rect.height / 2;
+        const handleRect = handle.getBoundingClientRect();
+        const handleCenterX = handleRect.left + handleRect.width / 2;
+        const handleCenterY = handleRect.top + handleRect.height / 2;
+
+        let activeRotation = getInitialRotation();
+        const currentHandleAngleDeg = Math.atan2(handleCenterY - centerY, handleCenterX - centerX) * (180 / Math.PI);
+        const baseHandleAngleDeg = currentHandleAngleDeg - activeRotation;
+
+        const onMove = (moveEv: MouseEvent | TouchEvent) => {
+          L.DomEvent.stopPropagation(moveEv);
+          const clientX = 'touches' in moveEv ? moveEv.touches[0].clientX : (moveEv as MouseEvent).clientX;
+          const clientY = 'touches' in moveEv ? moveEv.touches[0].clientY : (moveEv as MouseEvent).clientY;
+          const mouseAngleDeg = Math.atan2(clientY - centerY, clientX - centerX) * (180 / Math.PI);
+          let newRot = mouseAngleDeg - baseHandleAngleDeg;
+          newRot = ((newRot % 360) + 360) % 360;
+          activeRotation = Math.round(newRot);
+          container.style.transform = `rotate(${activeRotation}deg)`;
+        };
+
+        const onEnd = (endEv: MouseEvent | TouchEvent) => {
+          L.DomEvent.stopPropagation(endEv);
+          window.removeEventListener('mousemove', onMove);
+          window.removeEventListener('mouseup', onEnd);
+          window.removeEventListener('touchmove', onMove);
+          window.removeEventListener('touchend', onEnd);
+          marker.dragging?.enable();
+          this.map?.dragging?.enable();
+          onComplete(activeRotation, marker.getLatLng());
+        };
+
+        window.addEventListener('mousemove', onMove, { passive: false });
+        window.addEventListener('mouseup', onEnd);
+        window.addEventListener('touchmove', onMove, { passive: false });
+        window.addEventListener('touchend', onEnd);
+      };
+
+      handle.addEventListener('mousedown', onStart);
+      handle.addEventListener('touchstart', onStart, { passive: false });
+    };
+
+    marker.on('add', bindHandle);
+    setTimeout(bindHandle, 0);
   }
 
   private renderVisualCheckPoints(): void {
@@ -2724,18 +3145,22 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
       const handleHtml = canInteract
         ? `<span class="vcp-label-rotate-handle" title="Drag to rotate"></span>`
         : '';
-      const etaText = vcp.eta ? `<span style="color: #b45309; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 10px; line-height: 1.2;">${vcp.eta}</span>` : '';
+      const vcpTextSize = cfg.vcpTextSize || 6;
+      const vcpEtaSize = Math.max(5, vcpTextSize - 0.5);
+      const vcpWeight = cfg.vcpFontWeight === 'bold' ? '700' : (cfg.vcpFontWeight === 'semibold' ? '600' : '400');
+      const vcpTextColor = cfg.vcpTextColor || '#0f172a';
+      const etaText = vcp.eta ? `<span style="color: #b45309; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: ${vcpEtaSize}px; line-height: 1.2;">${vcp.eta}</span>` : '';
       const labelHtml = `
         <div class="vcp-label-wrapper">
           <div class="vcp-label-container" style="transform: rotate(${rotationDeg}deg);">
             <div style="
               background: #ffffff;
               border: 1.5px solid ${color};
-              border-radius: 4px;
-              padding: 3px 7px;
-              font-size: 11px;
+              border-radius: 3px;
+              padding: 2px 5px;
+              font-size: ${vcpTextSize}px;
               font-family: system-ui, -apple-system, sans-serif;
-              color: #0f172a;
+              color: ${vcpTextColor};
               box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
               display: inline-flex;
               flex-direction: column;
@@ -2744,7 +3169,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
               white-space: nowrap;
               user-select: none;
             ">
-              <span style="font-weight: 600; line-height: 1.2;">${vcp.name}</span>
+              <span style="font-weight: ${vcpWeight}; line-height: 1.2;">${vcp.name}</span>
               ${etaText}
               ${handleHtml}
             </div>

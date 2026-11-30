@@ -30,7 +30,7 @@ import {
   bearing, buildTrajectory, computeCheckPointEta, describeApproach, describeLegs, distanceM, sampleAt,
 } from './flight';
 import {
-  AIRPORTS, CLIMB_RANGE, CRUISE_RANGE, WIND_KT_RANGE, MAG_VAR_RANGE, VisualCheckPoint, Waypoint,
+  AIRPORTS, AtisSwitchItem, CLIMB_RANGE, CRUISE_RANGE, WIND_KT_RANGE, MAG_VAR_RANGE, VisualCheckPoint, Waypoint,
   loadSpeeds, loadWind, loadMagVar, setMagVar, parseRouteFile, resolveCodeToWaypoint, setSpeed, setWind,
 } from './route';
 import {
@@ -176,6 +176,17 @@ export class App implements AfterViewInit, OnDestroy {
         labelPos: v.labelPos ? { lat: Number(v.labelPos.lat.toFixed(5)), lon: Number(v.labelPos.lon.toFixed(5)) } : undefined,
         labelRotation: v.labelRotation !== undefined ? Math.round(v.labelRotation) : undefined,
       })),
+      atisItems: (this.atisItems() || []).map((a) => ({
+        label: a.label,
+        lat: Number(a.lat?.toFixed(5)),
+        lon: Number(a.lon?.toFixed(5)),
+        pos: a.pos ? { lat: Number(a.pos.lat.toFixed(5)), lon: Number(a.pos.lon.toFixed(5)) } : undefined,
+        rotation: a.rotation !== undefined ? Math.round(a.rotation) : undefined,
+        width: a.width !== undefined ? Math.round(a.width) : undefined,
+        height: a.height !== undefined ? Math.round(a.height) : undefined,
+        tablePos: a.tablePos ? { lat: Number(a.tablePos.lat.toFixed(5)), lon: Number(a.tablePos.lon.toFixed(5)) } : undefined,
+        tableRotation: a.tableRotation !== undefined ? Math.round(a.tableRotation) : undefined,
+      })),
       speeds: this.speeds(),
       wind: this.wind(),
     });
@@ -282,10 +293,12 @@ export class App implements AfterViewInit, OnDestroy {
   protected readonly trajectory = computed(() => buildTrajectory(this.waypoints(), this.speeds(), this.wind()));
   protected readonly legs = computed(() => describeLegs(this.waypoints(), this.speeds(), this.wind(), this.magVar()));
   protected readonly visualCheckPoints = signal<VisualCheckPoint[]>([]);
+  protected readonly atisItems = signal<AtisSwitchItem[]>([]);
   protected readonly placingCheckPoint = signal(false);
   protected readonly placingAtcSwitch = signal(false);
   protected readonly atcFrequencies = signal<AtcFrequencyEntry[]>(ISRAEL_AIP_ATC_FREQUENCIES);
   protected readonly selectedAtcSwitchTarget = signal<string>(`${ISRAEL_AIP_ATC_FREQUENCIES[0].callsign} ${ISRAEL_AIP_ATC_FREQUENCIES[0].frequency}`);
+  protected readonly placingAtisMode = computed(() => /\bATIS\b/i.test(this.selectedAtcSwitchTarget()));
   protected readonly notamCheckStatus = signal<string>('AIP baseline loaded');
   protected readonly notamChecking = signal(false);
   protected readonly notamPasteOpen = signal(false);
@@ -956,6 +969,52 @@ export class App implements AfterViewInit, OnDestroy {
     this.update(next);
   }
 
+  protected onAtisItemAdded({ lat, lon }: { lat: number; lon: number }) {
+    if (this.readOnly() || !this.hasActivePlan()) return;
+    const label = this.selectedAtcSwitchTarget().trim() || 'LLBG ATIS';
+    const next: AtisSwitchItem[] = [
+      ...this.atisItems(),
+      { label, lat, lon },
+    ];
+    this.atisItems.set(next);
+    this.placingAtcSwitch.set(false);
+    this.notify(`Added ATIS "${label}"`);
+  }
+
+  protected onAtisItemChanged(evt: {
+    index: number;
+    pos?: { lat: number; lon: number };
+    rotation?: number;
+    width?: number;
+    height?: number;
+  }) {
+    if (this.readOnly() || !this.hasActivePlan()) return;
+    const next = this.atisItems().map((a, i) =>
+      i === evt.index
+        ? {
+            ...a,
+            ...(evt.pos !== undefined ? { pos: evt.pos } : {}),
+            ...(evt.rotation !== undefined ? { rotation: evt.rotation } : {}),
+            ...(evt.width !== undefined ? { width: evt.width } : {}),
+            ...(evt.height !== undefined ? { height: evt.height } : {}),
+          }
+        : a,
+    );
+    this.atisItems.set(next);
+  }
+
+  protected editAtisLabel(index: number, value: string) {
+    if (this.readOnly() || !this.hasActivePlan()) return;
+    const label = value.trim();
+    if (!label) return;
+    this.atisItems.set(this.atisItems().map((a, i) => (i === index ? { ...a, label } : a)));
+  }
+
+  protected removeAtisItem(index: number) {
+    if (this.readOnly() || !this.hasActivePlan()) return;
+    this.atisItems.set(this.atisItems().filter((_, i) => i !== index));
+  }
+
   protected async checkNotams() {
     this.notamChecking.set(true);
     try {
@@ -1127,6 +1186,7 @@ export class App implements AfterViewInit, OnDestroy {
     this.waypoints.set(plan.waypoints);
     const vcps = plan.visualCheckPoints || [];
     this.visualCheckPoints.set(vcps);
+    this.atisItems.set(plan.atisItems || []);
     if (plan.speeds) this.speeds.set(plan.speeds);
     if (plan.wind) this.wind.set(plan.wind);
     this.planSnapshot = this.takePlanSnapshot();
@@ -1246,6 +1306,7 @@ export class App implements AfterViewInit, OnDestroy {
     }
 
     this.visualCheckPoints.set([]);
+    this.atisItems.set([]);
     this.update(waypoints);
     this.planSnapshot = this.takePlanSnapshot();
     this.closeNewPlanModal();
@@ -1297,6 +1358,7 @@ export class App implements AfterViewInit, OnDestroy {
           wind: this.wind(),
           waypoints: this.waypoints(),
           visualCheckPoints: this.visualCheckPoints(),
+          atisItems: this.atisItems(),
         });
         const updated = await this.planService.getPlan(current.id);
         if (updated) this.activePlan.set(updated);
@@ -1315,6 +1377,7 @@ export class App implements AfterViewInit, OnDestroy {
           wind: this.wind(),
           waypoints: this.waypoints(),
           visualCheckPoints: this.visualCheckPoints(),
+          atisItems: this.atisItems(),
         });
         const created = await this.planService.getPlan(newId);
         if (created) this.activePlan.set(created);
@@ -1362,6 +1425,7 @@ export class App implements AfterViewInit, OnDestroy {
           wind: this.wind(),
           waypoints: this.waypoints(),
           visualCheckPoints: this.visualCheckPoints(),
+          atisItems: this.atisItems(),
         });
         const created = await this.planService.getPlan(planId);
         if (created) this.activePlan.set(created);
@@ -1387,6 +1451,7 @@ export class App implements AfterViewInit, OnDestroy {
           wind: this.wind(),
           waypoints: this.waypoints(),
           visualCheckPoints: this.visualCheckPoints(),
+          atisItems: this.atisItems(),
         });
         const updated = await this.planService.getPlan(planId);
         if (updated) this.activePlan.set(updated);
@@ -1422,6 +1487,7 @@ export class App implements AfterViewInit, OnDestroy {
     this.planNameInput.set('');
     this.readOnly.set(false);
     this.visualCheckPoints.set([]);
+    this.atisItems.set([]);
     this.update([]);
     this.planSnapshot = this.takePlanSnapshot();
     if (typeof window !== 'undefined') {

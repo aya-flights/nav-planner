@@ -25,21 +25,32 @@ export interface PlannerSettings {
   doghouseFrameColor: string;      // default: '#1d4ed8'
   doghouseFrameStyle: DashStyle;   // default: 'solid'
   doghouseFrameWidth: number;      // default: 1.6 (px)
-  doghouseTextSize: number;        // default: 11 (px)
+  doghouseTextSize: number;        // default: 6 (px)
+  doghouseSizePct: number;         // default: 100 (%)
   doghouseFontWeight: TextWeight;  // default: 'normal'
+  doghouseTextColor: string;       // default: '#000000'
   doghouseOpacity: number;         // default: 100 (percentage 0 to 100)
 
   // Waypoint (Data Box / Marker)
   waypointCircleRadius: number;    // default: 30 (px)
   waypointFrameColor: string;      // default: '#3b82f6'
   waypointShowName: boolean;       // default: true
-  waypointTextSize: number;        // default: 12 (px)
+  waypointTextSize: number;        // default: 6 (px)
   waypointFontWeight: TextWeight;  // default: 'normal'
+  waypointTextColor: string;       // default: '#0f172a'
   waypointOpacity: number;         // default: 92 (percentage 0 to 100)
 
   // Visual Check Point
   vcpCircleRadius: number;         // default: 12 (px)
   vcpColor: string;                // default: '#f97316' (orange)
+  vcpTextSize: number;             // default: 6 (px)
+  vcpFontWeight: TextWeight;       // default: 'normal'
+  vcpTextColor: string;            // default: '#0f172a'
+
+  // ATC Switch / Radio
+  atcSwitchTextSize: number;       // default: 6 (px)
+  atcSwitchFontWeight: TextWeight; // default: 'bold'
+  atcSwitchTextColor: string;      // default: '#000000'
 
   // Simulator
   simulatorView: SimulatorView;    // default: 'azure'
@@ -62,17 +73,26 @@ export const DEFAULT_PLANNER_SETTINGS: PlannerSettings = {
   doghouseFrameColor: '#1d4ed8',
   doghouseFrameStyle: 'solid',
   doghouseFrameWidth: 1.6,
-  doghouseTextSize: 11,
+  doghouseTextSize: 6,
+  doghouseSizePct: 100,
   doghouseFontWeight: 'normal',
+  doghouseTextColor: '#000000',
   doghouseOpacity: 100,
   waypointCircleRadius: 30,
   waypointFrameColor: '#3b82f6',
   waypointShowName: true,
-  waypointTextSize: 12,
+  waypointTextSize: 6,
   waypointFontWeight: 'normal',
+  waypointTextColor: '#0f172a',
   waypointOpacity: 92,
   vcpCircleRadius: 12,
   vcpColor: '#f97316',
+  vcpTextSize: 6,
+  vcpFontWeight: 'normal',
+  vcpTextColor: '#0f172a',
+  atcSwitchTextSize: 6,
+  atcSwitchFontWeight: 'bold',
+  atcSwitchTextColor: '#000000',
   simulatorView: 'azure',
   simulatorMap: 'OpenStreetMap',
 };
@@ -138,7 +158,9 @@ export function parsePlannerSettings(rawText: string): PlannerSettings {
   if (VALID_DASH_STYLES.has(rec['doghouseFrameStyle'] as DashStyle)) next.doghouseFrameStyle = rec['doghouseFrameStyle'] as DashStyle;
   if (typeof rec['doghouseFrameWidth'] === 'number' && Number.isFinite(rec['doghouseFrameWidth'])) next.doghouseFrameWidth = rec['doghouseFrameWidth'];
   if (typeof rec['doghouseTextSize'] === 'number' && Number.isFinite(rec['doghouseTextSize'])) next.doghouseTextSize = rec['doghouseTextSize'];
+  if (typeof rec['doghouseSizePct'] === 'number' && Number.isFinite(rec['doghouseSizePct'])) next.doghouseSizePct = rec['doghouseSizePct'];
   if (VALID_TEXT_WEIGHTS.has(rec['doghouseFontWeight'] as TextWeight)) next.doghouseFontWeight = rec['doghouseFontWeight'] as TextWeight;
+  if (typeof rec['doghouseTextColor'] === 'string') next.doghouseTextColor = rec['doghouseTextColor'];
   if (typeof rec['doghouseOpacity'] === 'number' && Number.isFinite(rec['doghouseOpacity'])) {
     next.doghouseOpacity = rec['doghouseOpacity'] <= 1 ? Math.round(rec['doghouseOpacity'] * 100) : rec['doghouseOpacity'];
   }
@@ -147,7 +169,14 @@ export function parsePlannerSettings(rawText: string): PlannerSettings {
   if (typeof rec['waypointFrameColor'] === 'string') next.waypointFrameColor = rec['waypointFrameColor'];
   if (typeof rec['waypointShowName'] === 'boolean') next.waypointShowName = rec['waypointShowName'];
   if (typeof rec['waypointTextSize'] === 'number' && Number.isFinite(rec['waypointTextSize'])) next.waypointTextSize = rec['waypointTextSize'];
+  if (typeof rec['atcSwitchTextSize'] === 'number' && Number.isFinite(rec['atcSwitchTextSize'])) next.atcSwitchTextSize = rec['atcSwitchTextSize'];
   if (VALID_TEXT_WEIGHTS.has(rec['waypointFontWeight'] as TextWeight)) next.waypointFontWeight = rec['waypointFontWeight'] as TextWeight;
+  if (typeof rec['waypointTextColor'] === 'string') next.waypointTextColor = rec['waypointTextColor'];
+  if (typeof rec['vcpTextSize'] === 'number' && Number.isFinite(rec['vcpTextSize'])) next.vcpTextSize = rec['vcpTextSize'];
+  if (VALID_TEXT_WEIGHTS.has(rec['vcpFontWeight'] as TextWeight)) next.vcpFontWeight = rec['vcpFontWeight'] as TextWeight;
+  if (typeof rec['vcpTextColor'] === 'string') next.vcpTextColor = rec['vcpTextColor'];
+  if (VALID_TEXT_WEIGHTS.has(rec['atcSwitchFontWeight'] as TextWeight)) next.atcSwitchFontWeight = rec['atcSwitchFontWeight'] as TextWeight;
+  if (typeof rec['atcSwitchTextColor'] === 'string') next.atcSwitchTextColor = rec['atcSwitchTextColor'];
   if (typeof rec['waypointOpacity'] === 'number' && Number.isFinite(rec['waypointOpacity'])) {
     next.waypointOpacity = rec['waypointOpacity'] <= 1 ? Math.round(rec['waypointOpacity'] * 100) : rec['waypointOpacity'];
   }
