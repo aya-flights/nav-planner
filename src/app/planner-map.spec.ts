@@ -149,6 +149,18 @@ describe('PlannerMap', () => {
 
     // Verify orange rotation handle in bottom right corner
     expect(html).toContain('nav-doghouse-rotate-handle');
+    // Verify doghouse row order (ETE, Altitude, Distance) and black text fill
+    const eteIdx = html.indexOf('y="31"');
+    const altIdx = html.indexOf('y="49"');
+    const distIdx = html.indexOf('y="67"');
+    expect(eteIdx).toBeGreaterThan(-1);
+    expect(altIdx).toBeGreaterThan(eteIdx);
+    expect(distIdx).toBeGreaterThan(altIdx);
+    expect(html).toContain('y="31" text-anchor="middle" fill="#000000"');
+    expect(html).toContain('y="49" text-anchor="middle" fill="#000000"');
+    expect(html).toContain('y="67" text-anchor="middle" fill="#000000"');
+    expect(html.slice(altIdx, distIdx)).toContain("800'");
+    expect(html.slice(distIdx)).toContain('NM');
     expect(html).toContain('fill="#f97316"');
     expect(html).toContain('cx="48.5"');
     expect(html).toContain('cy="68.5"');
@@ -706,6 +718,11 @@ describe('PlannerMap', () => {
     expect((component as any).printMapWidth()).toBeGreaterThan(0);
     expect((component as any).printMapHeight()).toBeGreaterThan(0);
     expect((component as any).printScale()).toBeGreaterThan(0);
+    expect(document.getElementById('dynamic-print-page-style')?.textContent).toContain('margin: 0;');
+    const scaleBar = fixture.nativeElement.querySelector('.print-nm-scale-bar') as HTMLElement | null;
+    expect(scaleBar).toBeTruthy();
+    expect(scaleBar?.textContent).toContain('NM');
+    expect((component as any).printScaleBarPx()).toBeGreaterThan(0);
   });
 
   it('should use reduced wheel zoom sensitivity and suppress scroll zoom briefly after panning', () => {

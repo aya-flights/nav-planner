@@ -31,6 +31,18 @@ export type PrintPreset = 'a4-landscape' | 'a4-portrait' | 'a3-landscape' | 'a3-
       [style.--map-screen-h.px]="printMapHeight()"
       [style.--print-scale]="printScale()">
       <div #mapContainer class="planner-map-container"></div>
+      <div class="print-nm-scale-bar" aria-hidden="true">
+        <div class="print-nm-scale-ticks">
+          <span>0</span>
+          <span>{{ printScaleBarNm() }} NM</span>
+        </div>
+        <div class="print-nm-scale-graphic" [style.width.px]="printScaleBarPx()">
+          <span class="seg-black"></span>
+          <span class="seg-white"></span>
+          <span class="seg-black"></span>
+          <span class="seg-white"></span>
+        </div>
+      </div>
     </div>
     <div class="map-zoom-alt-badge" aria-live="polite" (mousedown)="$event.stopPropagation()" (click)="$event.stopPropagation()">
       <span>Zoom: {{ zoomLevel() }} · Alt: {{ viewAltFt().toLocaleString() }} ft AGL</span>
@@ -86,6 +98,9 @@ export type PrintPreset = 'a4-landscape' | 'a4-portrait' | 'a3-landscape' | 'a3-
       width: 100%;
       height: 100%;
     }
+    .print-nm-scale-bar {
+      display: none;
+    }
     @media print {
       .print-clip-wrapper.printing-now {
         position: fixed !important;
@@ -102,6 +117,61 @@ export type PrintPreset = 'a4-landscape' | 'a4-portrait' | 'a3-landscape' | 'a3-
         left: calc(-1 * var(--print-left)) !important;
         width: var(--map-screen-w) !important;
         height: var(--map-screen-h) !important;
+      }
+      :host ::ng-deep .wp-planner-marker,
+      :host ::ng-deep .leaflet-div-icon {
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+      }
+      :host ::ng-deep .wp-planner-circle,
+      :host ::ng-deep .vcp-circle {
+        box-shadow: none !important;
+        filter: none !important;
+      }
+      :host ::ng-deep .nav-doghouse-container,
+      :host ::ng-deep .wp-databox-container,
+      :host ::ng-deep .vcp-label-container {
+        filter: none !important;
+      }
+      .print-clip-wrapper.printing-now .print-nm-scale-bar {
+        display: flex !important;
+        flex-direction: column;
+        gap: 2px;
+        position: absolute;
+        bottom: 8px;
+        left: 8px;
+        z-index: 900;
+        background: rgba(255, 255, 255, 0.92);
+        border: 1.5px solid #000000;
+        border-radius: 3px;
+        padding: 4px 7px;
+        color: #000000;
+        font-family: system-ui, -apple-system, sans-serif;
+        font-size: 10px;
+        font-weight: 700;
+        line-height: 1;
+      }
+      .print-nm-scale-ticks {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .print-nm-scale-graphic {
+        display: flex;
+        height: 6px;
+        border: 1px solid #000000;
+        box-sizing: border-box;
+      }
+      .print-nm-scale-graphic span {
+        flex: 1;
+        height: 100%;
+      }
+      .print-nm-scale-graphic .seg-black {
+        background: #000000;
+      }
+      .print-nm-scale-graphic .seg-white {
+        background: #ffffff;
       }
     }
     .print-toolbar {
@@ -556,6 +626,8 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
   protected readonly printScale = signal(1);
   protected readonly printMapWidth = signal(1000);
   protected readonly printMapHeight = signal(700);
+  protected readonly printScaleBarNm = signal(5);
+  protected readonly printScaleBarPx = signal(100);
 
   protected printPresetLabel(): string {
     switch (this.printPreset()) {
@@ -687,12 +759,13 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
     const mapH = hostEl?.clientHeight || window.innerHeight || 700;
     this.printMapWidth.set(mapW);
     this.printMapHeight.set(mapH);
+    this.updateZoomAltBadge();
 
-    // Target printable pixel dimensions at 96 DPI (with ~5mm margins)
-    const targetW = paper === 'A3' ? (isPortrait ? 1050 : 1490) : (isPortrait ? 740 : 1050);
-    const targetH = paper === 'A3' ? (isPortrait ? 1490 : 1050) : (isPortrait ? 1050 : 740);
+    // Full printable pixel dimensions at 96 DPI (margin: 0)
+    const targetW = paper === 'A3' ? (isPortrait ? 1123 : 1587) : (isPortrait ? 794 : 1123);
+    const targetH = paper === 'A3' ? (isPortrait ? 1587 : 1123) : (isPortrait ? 1123 : 794);
     const scale = Math.min(targetW / Math.max(1, frame.width), targetH / Math.max(1, frame.height));
-    this.printScale.set(Number(scale.toFixed(3)));
+    this.printScale.set(Number(scale.toFixed(4)));
     this.printingNow.set(true);
 
     let styleEl = document.getElementById('dynamic-print-page-style') as HTMLStyleElement | null;
@@ -701,7 +774,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
       styleEl.id = 'dynamic-print-page-style';
       document.head.appendChild(styleEl);
     }
-    styleEl.textContent = `@page { size: ${paper} ${orientation}; margin: 5mm; }`;
+    styleEl.textContent = `@page { size: ${paper} ${orientation}; margin: 0; }`;
 
     const cleanup = () => {
       this.printingNow.set(false);
@@ -1600,20 +1673,20 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
               <text x="26" y="14.5" text-anchor="middle" fill="#ffffff" font-size="${hdgFs}" font-weight="${doghouseWeight}"
                     font-family="system-ui, -apple-system, sans-serif">${hdgNumber}</text>
 
-              <!-- Row 1: Altitude rectangle (no ALT label) -->
+              <!-- Row 1: ETE rectangle -->
               <line x1="2" y1="18" x2="50" y2="18" stroke="${cfg.doghouseFrameColor}" stroke-width="1.2" ${frameStrokeDash}/>
-              <text x="26" y="31" text-anchor="middle" fill="#047857" font-size="${altFs}" font-weight="${doghouseWeight}"
+              <text x="26" y="31" text-anchor="middle" fill="#000000" font-size="${eteFs}" font-weight="${doghouseWeight}"
+                    font-family="system-ui, -apple-system, sans-serif">${eteFormatted}</text>
+
+              <!-- Row 2: Altitude rectangle -->
+              <line x1="2" y1="36" x2="50" y2="36" stroke="#e2e8f0" stroke-width="1"/>
+              <text x="26" y="49" text-anchor="middle" fill="#000000" font-size="${altFs}" font-weight="${doghouseWeight}"
                     font-family="system-ui, -apple-system, sans-serif">${Math.round(legAlt).toLocaleString()}'</text>
 
-              <!-- Row 2: Distance rectangle (no DIST label) -->
-              <line x1="2" y1="36" x2="50" y2="36" stroke="#e2e8f0" stroke-width="1"/>
-              <text x="26" y="49" text-anchor="middle" fill="#0f172a" font-size="${distFs}" font-weight="${doghouseWeight}"
-                    font-family="system-ui, -apple-system, sans-serif">${leg.distanceNm.toFixed(1)} NM</text>
-
-              <!-- Row 3: ETE rectangle (no ETE label) -->
+              <!-- Row 3: Distance rectangle -->
               <line x1="2" y1="54" x2="50" y2="54" stroke="#e2e8f0" stroke-width="1"/>
-              <text x="26" y="67" text-anchor="middle" fill="#b45309" font-size="${eteFs}" font-weight="${doghouseWeight}"
-                    font-family="system-ui, -apple-system, sans-serif">${eteFormatted}</text>
+              <text x="26" y="67" text-anchor="middle" fill="#000000" font-size="${distFs}" font-weight="${doghouseWeight}"
+                    font-family="system-ui, -apple-system, sans-serif">${leg.distanceNm.toFixed(1)} NM</text>
 
               <!-- Orange rotation handle in bottom-right corner -->
               ${canInteractWithDoghouse ? `<circle class="nav-doghouse-rotate-handle" cx="48.5" cy="68.5" r="4"
@@ -2171,6 +2244,27 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
     const altM = 0.866025 * viewportH * metersPerPx;
     this.zoomLevel.set(Math.round(z * 10) / 10);
     this.viewAltFt.set(Math.max(0, Math.round(altM * 3.28084)));
+    this.updateNmScaleBar(metersPerPx);
+  }
+
+  private updateNmScaleBar(metersPerPx: number): void {
+    const niceNmSteps = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500];
+    const pxPerNm = 1852 / Math.max(0.0001, metersPerPx);
+    const targetBarPx = 110;
+    let chosenNm = niceNmSteps[0];
+    let bestDiff = Infinity;
+    for (const nm of niceNmSteps) {
+      const w = nm * pxPerNm;
+      if (w >= 45 && w <= 190) {
+        const diff = Math.abs(w - targetBarPx);
+        if (diff < bestDiff) {
+          bestDiff = diff;
+          chosenNm = nm;
+        }
+      }
+    }
+    this.printScaleBarNm.set(chosenNm);
+    this.printScaleBarPx.set(Math.max(30, Math.round(chosenNm * pxPerNm)));
   }
 
   focusPoint(lat: number, lon: number): void {
