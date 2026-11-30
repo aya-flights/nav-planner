@@ -13,8 +13,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; font-family: system-ui, 
 
 @media print {
   html, body {
-    height: auto !important;
-    overflow: visible !important;
+    width: 100% !important;
+    height: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
     background: #ffffff !important;
   }
   .drawer, .drawer-toggle, .controls, .banner, .read-only-banner,

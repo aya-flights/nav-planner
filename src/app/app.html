@@ -277,7 +277,7 @@
                       @for (w of waypoints(); track $index; let i = $index) {
                         <li class="wp-entry">
                           <div class="wp-item">
-                            <span class="idx">{{ i + 1 }}</span>
+                            <button type="button" class="idx idx-link" (click)="focusMapOnPoint(w.lat, w.lon)" title="Focus map on {{ w.name || ('Waypoint ' + (i + 1)) }}" aria-label="Focus map on waypoint {{ i + 1 }}">{{ i + 1 }}</button>
                             <input class="name" [disabled]="readOnly()" maxlength="40" [value]="w.name" (change)="edit(i, 'name', $any($event.target).value)" aria-label="Waypoint {{ i + 1 }} name" />
                             <input class="alt" [disabled]="readOnly()" type="number" step="100" [value]="w.altFt" (change)="edit(i, 'altFt', $any($event.target).value)" aria-label="Waypoint {{ i + 1 }} altitude (ft MSL)" />
                             <span class="unit">ft</span>
@@ -327,7 +327,7 @@
                         @for (vcp of visualCheckPoints(); track $index; let i = $index) {
                           <li class="wp-entry">
                             <div class="wp-item">
-                              <span class="idx vcp-idx">{{ i + 1 }}</span>
+                              <button type="button" class="idx idx-link vcp-idx" (click)="focusMapOnPoint(vcp.lat, vcp.lon)" title="Focus map on {{ vcp.name || ('Visual check point ' + (i + 1)) }}" aria-label="Focus map on visual check point {{ i + 1 }}">{{ i + 1 }}</button>
                               <input class="name" [disabled]="readOnly()" maxlength="40" [value]="vcp.name" (change)="editCheckPoint(i, 'name', $any($event.target).value)" aria-label="Visual check point {{ i + 1 }} name" />
                               <input class="vcp-eta" [disabled]="readOnly()" maxlength="10" placeholder="MM:SS" [value]="vcp.eta || ''" (change)="editCheckPoint(i, 'eta', $any($event.target).value)" aria-label="Visual check point {{ i + 1 }} ETA" title="ETA from leg start (MM:SS)" />
                               <button type="button" class="icon-btn" (click)="removeCheckPoint(i)" [disabled]="readOnly()" title="Remove" aria-label="Remove visual check point {{ i + 1 }}">✕</button>

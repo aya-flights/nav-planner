@@ -27,6 +27,8 @@ export type PrintPreset = 'a4-landscape' | 'a4-portrait' | 'a3-landscape' | 'a3-
       [style.--print-top.px]="printFrame().top"
       [style.--print-width.px]="printFrame().width"
       [style.--print-height.px]="printFrame().height"
+      [style.--map-screen-w.px]="printMapWidth()"
+      [style.--map-screen-h.px]="printMapHeight()"
       [style.--print-scale]="printScale()">
       <div #mapContainer class="planner-map-container"></div>
     </div>
@@ -41,10 +43,10 @@ export type PrintPreset = 'a4-landscape' | 'a4-portrait' | 'a3-landscape' | 'a3-
       <div class="print-toolbar" (mousedown)="$event.stopPropagation()" (click)="$event.stopPropagation()">
         <span class="print-toolbar-title">Print Area</span>
         <select [value]="printPreset()" (change)="setPrintPreset($any($event.target).value)" aria-label="Paper size or custom area">
-          <option value="a4-landscape">A4 Landscape</option>
           <option value="a4-portrait">A4 Portrait</option>
-          <option value="a3-landscape">A3 Landscape</option>
+          <option value="a4-landscape">A4 Landscape</option>
           <option value="a3-portrait">A3 Portrait</option>
+          <option value="a3-landscape">A3 Landscape</option>
           <option value="custom">Custom Area</option>
         </select>
         <button type="button" class="print-go-btn" (click)="executePrint()">🖨 Print</button>
@@ -86,19 +88,20 @@ export type PrintPreset = 'a4-landscape' | 'a4-portrait' | 'a3-landscape' | 'a3-
     }
     @media print {
       .print-clip-wrapper.printing-now {
-        position: fixed;
-        top: 0;
-        left: 0;
-        width: var(--print-width);
-        height: var(--print-height);
-        overflow: hidden;
-        transform-origin: top left;
-        transform: scale(var(--print-scale, 1));
+        position: fixed !important;
+        top: 0 !important;
+        left: 0 !important;
+        width: var(--print-width) !important;
+        height: var(--print-height) !important;
+        overflow: hidden !important;
+        zoom: var(--print-scale, 1);
       }
       .print-clip-wrapper.printing-now .planner-map-container {
-        width: 100vw;
-        height: 100vh;
-        transform: translate(calc(-1 * var(--print-left)), calc(-1 * var(--print-top)));
+        position: absolute !important;
+        top: calc(-1 * var(--print-top)) !important;
+        left: calc(-1 * var(--print-left)) !important;
+        width: var(--map-screen-w) !important;
+        height: var(--map-screen-h) !important;
       }
     }
     .print-toolbar {
@@ -551,6 +554,8 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
   });
   protected readonly printingNow = signal(false);
   protected readonly printScale = signal(1);
+  protected readonly printMapWidth = signal(1000);
+  protected readonly printMapHeight = signal(700);
 
   protected printPresetLabel(): string {
     switch (this.printPreset()) {
@@ -677,6 +682,12 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
     const paper = preset.startsWith('a3') ? 'A3' : 'A4';
     const orientation = isPortrait ? 'portrait' : 'landscape';
 
+    const hostEl = this.mapContainer()?.nativeElement;
+    const mapW = hostEl?.clientWidth || window.innerWidth || 1000;
+    const mapH = hostEl?.clientHeight || window.innerHeight || 700;
+    this.printMapWidth.set(mapW);
+    this.printMapHeight.set(mapH);
+
     // Target printable pixel dimensions at 96 DPI (with ~5mm margins)
     const targetW = paper === 'A3' ? (isPortrait ? 1050 : 1490) : (isPortrait ? 740 : 1050);
     const targetH = paper === 'A3' ? (isPortrait ? 1490 : 1050) : (isPortrait ? 1050 : 740);
@@ -701,7 +712,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
     setTimeout(() => {
       window.print();
       setTimeout(cleanup, 1000);
-    }, 30);
+    }, 80);
   }
 
   protected toggleZoomFix(e: Event): void {
@@ -2160,6 +2171,13 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
     const altM = 0.866025 * viewportH * metersPerPx;
     this.zoomLevel.set(Math.round(z * 10) / 10);
     this.viewAltFt.set(Math.max(0, Math.round(altM * 3.28084)));
+  }
+
+  focusPoint(lat: number, lon: number): void {
+    if (!this.map) return;
+    const preserveZoom = this.mapFixed() || this.zoomFixedByBadge();
+    const targetZoom = preserveZoom ? this.map.getZoom() : Math.max(this.map.getZoom(), 11);
+    this.map.setView([lat, lon], targetZoom, { animate: true });
   }
 
   private updatePlacingCursor(): void {

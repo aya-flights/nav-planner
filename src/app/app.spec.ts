@@ -354,6 +354,7 @@ describe('App Route Planner Drawer & Tabs', () => {
   });
 
   it('should save and update doghouse and waypoint databox annotations', () => {
+    (app as any).currentLocalPlanName.set('Test Plan');
     const wps = [
       { name: 'LLHZ', lat: 32.18, lon: 34.83, altFt: 800 },
       { name: 'LLHA', lat: 32.81, lon: 35.04, altFt: 1000 },
@@ -814,5 +815,51 @@ describe('App Route Planner Drawer & Tabs', () => {
     Object.defineProperty(keyEvent, 'target', { value: rangeInput });
     (app as any).onKey(keyEvent);
     expect((app as any).view()).toBe('low');
+  });
+
+  it('should focus the map when clicking a waypoint or visual check point number link', () => {
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance;
+    const el = fixture.nativeElement as HTMLElement;
+    (app as any).onTemplateSelected('LLHZ to LLMG');
+    (app as any).createPlanFromCodes();
+    (app as any).activeTab.set('route');
+    (app as any).routeSubTab.set('waypoints');
+    (app as any).waypoints.set([
+      { name: 'LLBG', lat: 32.0114, lon: 34.8867, altFt: 1500 },
+    ]);
+    (app as any).visualCheckPoints.set([
+      { name: 'Bridge', lat: 32.15, lon: 34.92, eta: '03:15' },
+    ]);
+    fixture.detectChanges();
+
+    const plannerMap = (app as any).plannerMap();
+    const focusSpy = vi.spyOn(plannerMap, 'focusPoint');
+
+    const wpLink = el.querySelector('.wp-list:not(.vcp-list) button.idx-link') as HTMLButtonElement | null;
+    expect(wpLink).toBeTruthy();
+    wpLink!.click();
+    expect(focusSpy).toHaveBeenCalledWith(32.0114, 34.8867);
+
+    (app as any).routeSubTab.set('vcp');
+    fixture.detectChanges();
+    const vcpLink = el.querySelector('.vcp-list button.idx-link') as HTMLButtonElement | null;
+    expect(vcpLink).toBeTruthy();
+    vcpLink!.click();
+    expect(focusSpy).toHaveBeenCalledWith(32.15, 34.92);
+  });
+
+  it('should not load waypoints, visualCheckPoints, or active plan from localStorage session', () => {
+    localStorage.setItem('c172_route_v1', JSON.stringify([{ name: 'STALE', lat: 32, lon: 34, altFt: 1000 }]));
+    localStorage.setItem('c172_vcp_v1', JSON.stringify([{ name: 'STALE VCP', lat: 32.1, lon: 34.9 }]));
+    localStorage.setItem('c172_plan_name_v1', 'Stale Plan');
+
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance;
+
+    expect((app as any).waypoints()).toEqual([]);
+    expect((app as any).visualCheckPoints()).toEqual([]);
+    expect((app as any).currentLocalPlanName()).toBeNull();
+    expect((app as any).hasActivePlan()).toBe(false);
   });
 });

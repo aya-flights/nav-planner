@@ -688,7 +688,7 @@ describe('PlannerMap', () => {
 
     const select = toolbar?.querySelector('select') as HTMLSelectElement;
     const options = Array.from(select.options).map(o => o.value);
-    expect(options).toEqual(['a4-landscape', 'a4-portrait', 'a3-landscape', 'a3-portrait', 'custom']);
+    expect(options).toEqual(['a4-portrait', 'a4-landscape', 'a3-portrait', 'a3-landscape', 'custom']);
 
     (component as any).setPrintPreset('a3-portrait');
     fixture.detectChanges();
@@ -697,6 +697,15 @@ describe('PlannerMap', () => {
     (component as any).setPrintPreset('custom');
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.print-custom-backdrop')).toBeTruthy();
+
+    vi.spyOn(window, 'print').mockImplementation(() => {});
+    (component as any).printFrame.set({ left: 100, top: 50, width: 500, height: 400 });
+    (component as any).executePrint();
+    fixture.detectChanges();
+    expect((component as any).printingNow()).toBe(true);
+    expect((component as any).printMapWidth()).toBeGreaterThan(0);
+    expect((component as any).printMapHeight()).toBeGreaterThan(0);
+    expect((component as any).printScale()).toBeGreaterThan(0);
   });
 
   it('should use reduced wheel zoom sensitivity and suppress scroll zoom briefly after panning', () => {
@@ -709,5 +718,19 @@ describe('PlannerMap', () => {
     expect(map.scrollWheelZoom.enabled()).toBe(false);
     map.fire('dragend');
     expect(map.scrollWheelZoom.enabled()).toBe(false);
+  });
+
+  it('should focus the map on a given point and preserve zoom when zoom is locked', () => {
+    const map = (component as any).map as L.Map;
+    const setViewSpy = vi.spyOn(map, 'setView');
+
+    map.setZoom(8);
+    component.focusPoint(32.12, 34.85);
+    expect(setViewSpy).toHaveBeenLastCalledWith([32.12, 34.85], 11, expect.objectContaining({ animate: true }));
+
+    (component as any).zoomFixedByBadge.set(true);
+    map.setZoom(9);
+    component.focusPoint(31.95, 34.77);
+    expect(setViewSpy).toHaveBeenLastCalledWith([31.95, 34.77], 9, expect.objectContaining({ animate: true }));
   });
 });
