@@ -713,6 +713,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
   private readonly mapContainer = viewChild.required<ElementRef<HTMLDivElement>>('mapContainer');
   private map?: L.Map;
   private zoomControl?: L.Control.Zoom;
+  private panZoomCooldownTimer?: ReturnType<typeof setTimeout>;
   private routeLine?: L.Polyline;
   private wpMarkers: L.Marker[] = [];
   private vcpLayerGroup = L.layerGroup();
@@ -826,6 +827,10 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
   }
 
   ngOnDestroy(): void {
+    if (this.panZoomCooldownTimer) {
+      clearTimeout(this.panZoomCooldownTimer);
+      this.panZoomCooldownTimer = undefined;
+    }
     if (this.map) {
       this.map.remove();
       this.map = undefined;
@@ -924,6 +929,26 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
       zoom: 10,
       layers: initialLayers,
       zoomControl: false,
+      wheelPxPerZoomLevel: 240,
+      wheelDebounceTime: 120,
+    });
+
+    // Prevent trackpad/mouse inertia after panning from accidentally changing zoom
+    this.map.on('dragstart', () => {
+      if (this.panZoomCooldownTimer) {
+        clearTimeout(this.panZoomCooldownTimer);
+        this.panZoomCooldownTimer = undefined;
+      }
+      this.map?.scrollWheelZoom.disable();
+    });
+    this.map.on('dragend', () => {
+      if (this.panZoomCooldownTimer) {
+        clearTimeout(this.panZoomCooldownTimer);
+      }
+      this.panZoomCooldownTimer = setTimeout(() => {
+        this.panZoomCooldownTimer = undefined;
+        this.updateMapZoomLock();
+      }, 400);
     });
 
     // Position controls nicely

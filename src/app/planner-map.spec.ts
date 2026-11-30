@@ -698,4 +698,16 @@ describe('PlannerMap', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.print-custom-backdrop')).toBeTruthy();
   });
+
+  it('should use reduced wheel zoom sensitivity and suppress scroll zoom briefly after panning', () => {
+    const map = (component as any).map as L.Map;
+    expect(map.options.wheelPxPerZoomLevel).toBeGreaterThanOrEqual(180);
+    expect(map.options.wheelDebounceTime).toBeGreaterThanOrEqual(100);
+
+    expect(map.scrollWheelZoom.enabled()).toBe(true);
+    map.fire('dragstart');
+    expect(map.scrollWheelZoom.enabled()).toBe(false);
+    map.fire('dragend');
+    expect(map.scrollWheelZoom.enabled()).toBe(false);
+  });
 });
