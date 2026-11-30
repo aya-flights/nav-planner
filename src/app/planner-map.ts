@@ -41,15 +41,16 @@ export interface RouteEditEvent {
     }
     .map-zoom-alt-badge {
       position: absolute;
-      bottom: 24px;
+      bottom: 16px;
       right: 10px;
       z-index: 500;
       background: #1c1f24;
       color: #ffffff;
       border: 1px solid #444;
       border-radius: 6px;
-      padding: 4px 8px;
-      font-size: 11.5px;
+      padding: 5px 10px;
+      font-size: 13.5px;
+      font-weight: 500;
       font-variant-numeric: tabular-nums;
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
       pointer-events: none;
