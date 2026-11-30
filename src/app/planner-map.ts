@@ -187,7 +187,11 @@ export type PrintPreset = 'a4-landscape' | 'a4-portrait' | 'a3-landscape' | 'a3-
       :host ::ng-deep .nav-doghouse-container,
       :host ::ng-deep .wp-databox-container,
       :host ::ng-deep .vcp-label-container,
-      :host ::ng-deep .atc-switch-card {
+      :host ::ng-deep .atc-switch-wrapper {
+      position: relative;
+      display: inline-block;
+    }
+    :host ::ng-deep .atc-switch-card {
         filter: none !important;
         box-shadow: none !important;
       }
@@ -434,11 +438,15 @@ export type PrintPreset = 'a4-landscape' | 'a4-portrait' | 'a3-landscape' | 'a3-
     :host ::ng-deep .atc-switch-icon:active {
       cursor: grabbing;
     }
+    :host ::ng-deep .atc-switch-wrapper {
+      position: relative;
+      display: inline-block;
+    }
     :host ::ng-deep .atc-switch-card {
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      background: #ffffff;
+      background: #fef9c3;
       color: #000000;
       border: 2px solid #7c3aed;
       border-radius: 5px;
@@ -622,7 +630,8 @@ export type PrintPreset = 'a4-landscape' | 'a4-portrait' | 'a3-landscape' | 'a3-
       filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.65));
       z-index: 1000;
     }
-    :host ::ng-deep .wp-databox-rotate-handle {
+    :host ::ng-deep .wp-databox-rotate-handle,
+    :host ::ng-deep .atc-switch-rotate-handle {
       position: absolute;
       bottom: -3px;
       right: -3px;
@@ -639,11 +648,13 @@ export type PrintPreset = 'a4-landscape' | 'a4-portrait' | 'a3-landscape' | 'a3-
       box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
       z-index: 10;
     }
-    :host ::ng-deep .wp-databox-rotate-handle:hover {
+    :host ::ng-deep .wp-databox-rotate-handle:hover,
+    :host ::ng-deep .atc-switch-rotate-handle:hover {
       background: #ea580c;
       transform: scale(1.35);
     }
-    :host ::ng-deep .wp-databox-rotate-handle:active {
+    :host ::ng-deep .wp-databox-rotate-handle:active,
+    :host ::ng-deep .atc-switch-rotate-handle:active {
       cursor: grabbing;
     }
     :host ::ng-deep .leg-minute-tick {
@@ -968,6 +979,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
   private wpDataBoxPositions = new Map<string, L.LatLng>();
   private wpDataBoxOffsets = new Map<string, { x: number; y: number }>();
   private wpDataBoxRotations = new Map<string, number>();
+  private atcSwitchRotations = new Map<number, number>();
   private wpDataBoxEntries: Array<{
     wpIndex: number;
     wpKey: string;
@@ -1769,9 +1781,12 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
       });
 
       if (wp.atcSwitch?.label) {
+        const defaultSwPos = this.getAtcSwitchDefaultPos(idx, wps);
         const swPos = wp.atcSwitch.pos
           ? L.latLng(wp.atcSwitch.pos.lat, wp.atcSwitch.pos.lon)
-          : L.latLng(wp.lat + 0.014, wp.lon - 0.014);
+          : defaultSwPos;
+        const swRotation = this.atcSwitchRotations.get(idx) ?? wp.atcSwitch.rotation ?? this.getWpDataBoxDefaultRotation(idx, wps);
+        this.atcSwitchRotations.set(idx, swRotation);
         const swLine = L.polyline([[wp.lat, wp.lon], swPos], {
           color: '#7c3aed',
           weight: 1.5,
@@ -1783,9 +1798,10 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
           .replace(/&/g, '&amp;')
           .replace(/</g, '&lt;')
           .replace(/>/g, '&gt;');
+        const swRotateHandleHtml = canInteractWithBox ? '<div class="atc-switch-rotate-handle" title="Drag to rotate"></div>' : '';
         const swIcon = L.divIcon({
           className: 'atc-switch-icon',
-          html: `<div class="atc-switch-card"><span class="atc-switch-tag">ATC</span><span>${safeLabel}</span></div>`,
+          html: `<div class="atc-switch-wrapper" style="transform: rotate(${swRotation}deg); transform-origin: center;"><div class="atc-switch-card"><span class="atc-switch-tag">ATC</span><span>${safeLabel}</span></div>${swRotateHandleHtml}</div>`,
           iconSize: [140, 24],
           iconAnchor: [70, 12],
         });
@@ -1802,15 +1818,19 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
           const p = (e.target as L.Marker).getLatLng();
           swLine.setLatLngs([marker.getLatLng(), p]);
           if (!this.readOnly() && this.hasActivePlan()) {
+            const rot = this.atcSwitchRotations.get(idx) ?? swRotation;
             this.atcSwitchChanged.emit({
               wpIndex: idx,
               lat: Number(p.lat.toFixed(6)),
               lon: Number(p.lng.toFixed(6)),
-              rotation: wp.atcSwitch?.rotation ?? 0,
+              rotation: rot,
             });
           }
         });
         this.atcSwitchLayerGroup.addLayer(swMarker);
+        if (canInteractWithBox) {
+          this.attachAtcSwitchRotateHandle(swMarker, idx);
+        }
       }
 
       this.wpMarkers.push(marker);
@@ -2060,6 +2080,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
     setTimeout(bindHandle, 0);
   }
 
+
   private getDoghouseDefaultRotation(p1: Waypoint, p2: Waypoint): number {
     if (this.map) {
       const pt1 = this.map.latLngToLayerPoint([p1.lat, p1.lon]);
@@ -2112,6 +2133,36 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
       return this.getDoghouseDefaultRotation(wps[idx - 1], wps[idx]);
     }
     return 0;
+  }
+
+  private getAtcSwitchDefaultPos(idx: number, wps: Waypoint[], customPos?: L.LatLng): L.LatLng {
+    const wp = wps[idx];
+    const wpLatLng = customPos ?? (wp ? L.latLng(wp.lat, wp.lon) : L.latLng(0, 0));
+    const radius = this.settings()?.waypointCircleRadius || 30;
+    const offsetPx = radius + 24;
+
+    let p1 = wp;
+    let p2 = wps[idx + 1];
+    if (!p2 && idx > 0) {
+      p1 = wps[idx - 1];
+      p2 = wp;
+    }
+
+    if (this.map && p1 && p2) {
+      const pt1 = this.map.latLngToLayerPoint([p1.lat, p1.lon]);
+      const pt2 = this.map.latLngToLayerPoint([p2.lat, p2.lon]);
+      const dx = pt2.x - pt1.x;
+      const dy = pt2.y - pt1.y;
+      const len = Math.hypot(dx, dy);
+      if (len > 0.001) {
+        // Right side of the route direction (opposite to Waypoint DataBox on the left)
+        const nx = -dy / len;
+        const ny = dx / len;
+        const wpPt = this.map.latLngToLayerPoint(wpLatLng);
+        return this.map.layerPointToLatLng(L.point(wpPt.x + nx * offsetPx, wpPt.y + ny * offsetPx));
+      }
+    }
+    return L.latLng(wpLatLng.lat + 0.014, wpLatLng.lng + 0.014);
   }
 
   private getWpDataBoxDefaultPos(idx: number, wps: Waypoint[], customPos?: L.LatLng): L.LatLng {
@@ -2216,6 +2267,80 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
           if (!this.readOnly() && this.hasActivePlan()) {
             const pos = marker.getLatLng();
             this.wpDataBoxChanged.emit({
+              wpIndex,
+              lat: Number(pos.lat.toFixed(6)),
+              lon: Number(pos.lng.toFixed(6)),
+              rotation: activeRotation,
+            });
+          }
+        };
+
+        window.addEventListener('mousemove', onMove, { passive: false });
+        window.addEventListener('mouseup', onEnd);
+        window.addEventListener('touchmove', onMove, { passive: false });
+        window.addEventListener('touchend', onEnd);
+      };
+
+      handle.addEventListener('mousedown', onStart);
+      handle.addEventListener('touchstart', onStart, { passive: false });
+    };
+
+    marker.on('add', bindHandle);
+    setTimeout(bindHandle, 0);
+  }
+
+  private attachAtcSwitchRotateHandle(marker: L.Marker, wpIndex: number): void {
+    if (!this.hasActivePlan() && !this.readOnly()) return;
+    const bindHandle = () => {
+      const el = marker.getElement();
+      if (!el) return;
+      const handle = el.querySelector('.atc-switch-rotate-handle') as HTMLElement | null;
+      const container = el.querySelector('.atc-switch-wrapper') as HTMLElement | null;
+      if (!handle || !container) return;
+
+      L.DomEvent.disableClickPropagation(handle);
+      L.DomEvent.disableScrollPropagation(handle);
+
+      const onStart = (e: MouseEvent | TouchEvent) => {
+        L.DomEvent.stopPropagation(e);
+        L.DomEvent.preventDefault(e);
+        marker.dragging?.disable();
+        this.map?.dragging?.disable();
+
+        const rect = container.getBoundingClientRect();
+        const centerX = rect.left + rect.width / 2;
+        const centerY = rect.top + rect.height / 2;
+        const handleRect = handle.getBoundingClientRect();
+        const handleCenterX = handleRect.left + handleRect.width / 2;
+        const handleCenterY = handleRect.top + handleRect.height / 2;
+
+        let activeRotation = this.atcSwitchRotations.get(wpIndex) ?? 0;
+        const currentHandleAngleDeg = Math.atan2(handleCenterY - centerY, handleCenterX - centerX) * (180 / Math.PI);
+        const baseHandleAngleDeg = currentHandleAngleDeg - activeRotation;
+
+        const onMove = (moveEv: MouseEvent | TouchEvent) => {
+          L.DomEvent.stopPropagation(moveEv);
+          const clientX = 'touches' in moveEv ? moveEv.touches[0].clientX : (moveEv as MouseEvent).clientX;
+          const clientY = 'touches' in moveEv ? moveEv.touches[0].clientY : (moveEv as MouseEvent).clientY;
+          const mouseAngleDeg = Math.atan2(clientY - centerY, clientX - centerX) * (180 / Math.PI);
+          let newRot = mouseAngleDeg - baseHandleAngleDeg;
+          newRot = ((newRot % 360) + 360) % 360;
+          activeRotation = Math.round(newRot);
+          container.style.transform = `rotate(${activeRotation}deg)`;
+        };
+
+        const onEnd = (endEv: MouseEvent | TouchEvent) => {
+          L.DomEvent.stopPropagation(endEv);
+          window.removeEventListener('mousemove', onMove);
+          window.removeEventListener('mouseup', onEnd);
+          window.removeEventListener('touchmove', onMove);
+          window.removeEventListener('touchend', onEnd);
+          this.atcSwitchRotations.set(wpIndex, activeRotation);
+          marker.dragging?.enable();
+          this.map?.dragging?.enable();
+          if (!this.readOnly() && this.hasActivePlan()) {
+            const pos = marker.getLatLng();
+            this.atcSwitchChanged.emit({
               wpIndex,
               lat: Number(pos.lat.toFixed(6)),
               lon: Number(pos.lng.toFixed(6)),
@@ -2776,6 +2901,7 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
     setTimeout(bindHandle, 0);
   }
 
+
   private attachVcpCircleResizeHandle(marker: L.Marker): void {
     const bindHandle = () => {
       const el = marker.getElement();
@@ -2833,4 +2959,5 @@ export class PlannerMap implements AfterViewInit, OnDestroy, OnChanges {
     marker.on('add', bindHandle);
     setTimeout(bindHandle, 0);
   }
+
 }

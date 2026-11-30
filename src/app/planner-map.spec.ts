@@ -764,6 +764,8 @@ describe('PlannerMap', () => {
     expect(markers.length).toBe(1);
     const html = (markers[0].options.icon as L.DivIcon).options.html as string;
     expect(html).toContain('Tel Aviv Control 121.400');
+    expect(html).toContain('transform: rotate(');
+    expect(html).toContain('atc-switch-rotate-handle');
 
     let requestedIdx = -1;
     component.atcSwitchRequested.subscribe((idx) => { requestedIdx = idx; });

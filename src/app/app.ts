@@ -160,6 +160,13 @@ export class App implements AfterViewInit, OnDestroy {
         dataBoxRotation: w.dataBoxRotation !== undefined ? Math.round(w.dataBoxRotation) : undefined,
         doghousePos: w.doghousePos ? { lat: Number(w.doghousePos.lat.toFixed(5)), lon: Number(w.doghousePos.lon.toFixed(5)) } : undefined,
         doghouseRotation: w.doghouseRotation !== undefined ? Math.round(w.doghouseRotation) : undefined,
+        atcSwitch: w.atcSwitch
+          ? {
+              label: w.atcSwitch.label,
+              pos: w.atcSwitch.pos ? { lat: Number(w.atcSwitch.pos.lat.toFixed(5)), lon: Number(w.atcSwitch.pos.lon.toFixed(5)) } : undefined,
+              rotation: w.atcSwitch.rotation !== undefined ? Math.round(w.atcSwitch.rotation) : undefined,
+            }
+          : undefined,
       })),
       visualCheckPoints: (this.visualCheckPoints() || []).map((v) => ({
         name: v.name,

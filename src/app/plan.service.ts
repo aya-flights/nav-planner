@@ -49,6 +49,21 @@ function cleanWaypoint(w: Waypoint): any {
   if (w.doghouseRotation !== undefined && Number.isFinite(w.doghouseRotation)) {
     wp.doghouseRotation = Math.round(w.doghouseRotation);
   }
+  if (w.atcSwitch && typeof w.atcSwitch.label === 'string' && w.atcSwitch.label.trim()) {
+    const sw: NonNullable<Waypoint['atcSwitch']> = {
+      label: w.atcSwitch.label.trim().slice(0, 80),
+    };
+    if (w.atcSwitch.pos && Number.isFinite(w.atcSwitch.pos.lat) && Number.isFinite(w.atcSwitch.pos.lon)) {
+      sw.pos = {
+        lat: Number(w.atcSwitch.pos.lat.toFixed(6)),
+        lon: Number(w.atcSwitch.pos.lon.toFixed(6)),
+      };
+    }
+    if (w.atcSwitch.rotation !== undefined && Number.isFinite(w.atcSwitch.rotation)) {
+      sw.rotation = Math.round(w.atcSwitch.rotation);
+    }
+    wp.atcSwitch = sw;
+  }
   return wp;
 }
 

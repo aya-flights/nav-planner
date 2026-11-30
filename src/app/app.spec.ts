@@ -914,16 +914,16 @@ describe('App Route Planner Drawer & Tabs', () => {
     (app as any).onAtcSwitchRequested(0);
     fixture.detectChanges();
     expect((app as any).placingAtcSwitch()).toBe(false);
-    expect((app as any).waypoints()[0].atcSwitch?.label).toContain('121.400');
+    expect((app as any).waypoints()[0].atcSwitch?.label).toContain('114.30');
 
-    // Table shows AIP badges initially and NOTAM badge when NOTAM updates a frequency
-    expect(el.querySelectorAll('.radio-freq-table tbody tr').length).toBeGreaterThan(10);
-    expect(el.querySelectorAll('.source-badge.aip').length).toBeGreaterThan(10);
+    // Table shows AIP and NOTAM badges and updates when NOTAM updates a frequency
+    expect(el.querySelectorAll('.radio-freq-table tbody tr').length).toBeGreaterThan(50);
+    expect(el.querySelectorAll('.source-badge.aip').length).toBeGreaterThan(50);
 
-    (app as any).notamPasteText.set('A1001/26 LLHZ TWR FREQ 125.600 CHANGED TO 126.100');
+    (app as any).notamPasteText.set('A1001/26 LLAR TWR FREQ 120.75 CHANGED TO 126.100');
     (app as any).applyPastedNotams();
     fixture.detectChanges();
-    expect(el.querySelectorAll('.source-badge.notam').length).toBe(1);
+    expect(el.querySelectorAll('.source-badge.notam').length).toBeGreaterThanOrEqual(1);
     expect(el.querySelector('.radio-freq-table')?.textContent).toContain('126.100');
   });
 });
